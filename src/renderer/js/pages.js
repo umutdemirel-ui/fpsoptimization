@@ -554,7 +554,7 @@
         <div class="grow">
           <div class="title">${ui.esc(inst.name)}</div>
           <div class="desc">${ui.esc(inst.launcherName)} · ${ui.esc(inst.loaderLabel)}${inst.gameVersion ? ` · ${ui.esc(inst.gameVersion)}` : ''}</div>
-          <div class="meta">${inst.modCount} mod · RAM ${ui.esc(inst.jvm.ramLabel)} ${inst.hasOptions ? '· options.txt' : ''} ${inst.hasLunarSettings ? '· Lunar ayarları' : ''}</div>
+          <div class="meta">${inst.modCount} mod · RAM ${ui.esc(inst.jvm.ramLabel)}${inst.hasOptions ? ' · options.txt' : ''}${inst.hasLunarSettings ? ' · Lunar ayarları' : ''}</div>
         </div>
         ${inst.running ? ui.pill('oyun açık', 'warn') : inst.launcherRunning ? ui.pill('launcher açık', 'warn') : ''}
       </div>`;

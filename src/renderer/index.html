@@ -242,16 +242,6 @@
 
             <div class="card" style="margin-top: 14px">
               <div class="card-head">
-                <h2>Oyun listesi</h2>
-                <span class="spacer"></span>
-                <button class="btn small ghost" id="btn-add-game">Oyun ekle</button>
-              </div>
-              <p class="small muted-2">Bu oyunlardan biri çalıştığında otomatik mod devreye girer. Minecraft tüm launcher'larında (java.exe üzerinden) tanınır.</p>
-              <div id="game-list" style="margin-top: 8px"></div>
-            </div>
-
-            <div class="card" style="margin-top: 14px">
-              <div class="card-head">
                 <h2>Etkin oturum</h2>
                 <span class="spacer"></span>
                 <div class="btn-row hidden" id="sim-controls">
@@ -263,6 +253,17 @@
               <div id="live-session" class="muted small">Şu anda algılanan oyun yok. Oyunu başlattığınızda burada görünecek.</div>
               <p class="small muted-2 hidden" id="sim-note" style="margin-top: 10px">Simülasyon modu: gerçek oyun olmadan oturum akışını deneyebilirsiniz.</p>
             </div>
+
+            <div class="card" style="margin-top: 14px">
+              <div class="card-head">
+                <h2>Oyun listesi</h2>
+                <span class="spacer"></span>
+                <button class="btn small ghost" id="btn-add-game">Oyun ekle</button>
+              </div>
+              <p class="small muted-2">Bu oyunlardan biri çalıştığında otomatik mod devreye girer. Minecraft tüm launcher'larında (java.exe üzerinden) tanınır.</p>
+              <div id="game-list" style="margin-top: 8px; max-height: 380px; overflow-y: auto"></div>
+            </div>
+
           </section>
 
           <!-- --------------------------------------------------------- minecraft -->
