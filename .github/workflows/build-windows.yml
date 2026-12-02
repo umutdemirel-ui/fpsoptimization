@@ -1,0 +1,77 @@
+name: Windows kurulum dosyası
+
+on:
+  push:
+    branches: ['**']
+    paths:
+      - 'src/**'
+      - 'scripts/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - '.github/workflows/build-windows.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  test:
+    name: Testler
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+      - run: npm test
+
+  build:
+    name: Windows x64 derleme
+    needs: test
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Bağımlılıklar
+        run: npm ci
+
+      - name: Kurulum dosyasını oluştur
+        run: npm run build:win
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+
+      - name: Dosyaları listele
+        run: Get-ChildItem dist | Select-Object Name, Length
+        shell: pwsh
+
+      - name: Artifact olarak yükle
+        uses: actions/upload-artifact@v4
+        with:
+          name: FPS-Optimizer-windows-x64
+          path: |
+            dist/*.exe
+            dist/*.blockmap
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: GitHub sürümüne ekle
+        if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/arena/507cea19-fpsoptimization'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $tag = "v0.1.0"
+          gh release view $tag 2>$null
+          if ($LASTEXITCODE -ne 0) {
+            gh release create $tag --title "FPS Optimizer 0.1.0" --notes "Windows x64 kurulum dosyası. Kurulumdan sonra uygulamayı yönetici olarak çalıştırın." --prerelease
+          }
+          gh release upload $tag (Get-ChildItem dist/*.exe).FullName --clobber
+          gh release upload $tag (Get-ChildItem dist/*.blockmap -ErrorAction SilentlyContinue).FullName --clobber 2>$null
