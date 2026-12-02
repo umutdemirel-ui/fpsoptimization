@@ -61,7 +61,7 @@ Geri alınabilir 16 ayar: Oyun Modu, Game DVR kapatma, multimedya zamanlayıcı 
 npm install
 npm start                # Windows'ta gerçek mod
 npm run dev:sim          # simülasyon modu (FPSOPT_DEMO=1)
-npm test                 # 98 birim/entegrasyon/arayüz testi
+npm test                 # 115 birim/entegrasyon/arayüz testi
 npm run build:win        # NSIS kurulum dosyası (dist/)
 ```
 
@@ -101,7 +101,8 @@ src/main/
 src/preload/preload.js    contextBridge (beyaz liste kanallar)
 src/renderer/             index.html + css + js (bağımlılıksız)
 scripts/preview-server.js Tarayıcı önizleme sunucusu (simülasyon verisiyle)
-tests/                    node --test (98 test) + jsdom arayüz testleri
+tests/                    node --test (115 test): birim, entegrasyon, IPC sözleşmesi,
+                          launcher formatları, ana süreç ve jsdom arayüz testleri
 ```
 
 Güvenlik: `contextIsolation` açık, `nodeIntegration` kapalı, CSP tanımlı, preload yalnızca izin verilen kanalları geçirir, main süreç her isteği doğrular ve hataları kullanıcıya gösterilebilir mesaja çevirir.

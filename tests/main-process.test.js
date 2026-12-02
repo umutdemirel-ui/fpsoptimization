@@ -1,0 +1,263 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const Module = require('node:module');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+
+/**
+ * Electron cannot run in this environment, so `electron` is replaced with a
+ * small stub. Loading main.js exercises everything that happens at startup:
+ * service construction, IPC registration, tray creation and the first render
+ * of the window. It catches missing requires, typos and handler wiring bugs.
+ */
+
+const MAIN = path.join(__dirname, '..', 'src', 'main', 'main.js');
+
+function makeElectronStub(userData) {
+  const calls = { handlers: new Map(), windows: [], tray: 0, sent: [], quit: 0, loginItem: null };
+  const listeners = new Map();
+
+  const app = {
+    getPath: (name) => (name === 'userData' ? userData : path.join(userData, name)),
+    getVersion: () => '0.1.0',
+    getName: () => 'FPS Optimizer',
+    setAppUserModelId: () => {},
+    requestSingleInstanceLock: () => true,
+    whenReady: () => Promise.resolve(),
+    quit: () => {
+      calls.quit++;
+    },
+    exit: () => {
+      calls.quit++;
+    },
+    setLoginItemSettings: (value) => {
+      calls.loginItem = value;
+    },
+    on: (event, handler) => {
+      listeners.set(event, handler);
+    },
+    isPackaged: false,
+  };
+
+  class BrowserWindow {
+    constructor(options) {
+      this.options = options;
+      this.destroyed = false;
+      this.maximized = false;
+      this.visible = true;
+      this.webContents = {
+        send: (channel, payload) => calls.sent.push({ channel, payload }),
+        setWindowOpenHandler: (handler) => {
+          this.openHandler = handler;
+        },
+      };
+      calls.windows.push(this);
+    }
+    loadFile() {
+      this.loaded = true;
+    }
+    once(event, handler) {
+      if (event === 'ready-to-show') this.readyToShow = handler;
+    }
+    on(event, handler) {
+      this[`on_${event}`] = handler;
+    }
+    show() {
+      this.visible = true;
+    }
+    hide() {
+      this.visible = false;
+    }
+    isDestroyed() {
+      return this.destroyed;
+    }
+    isMinimized() {
+      return false;
+    }
+    isMaximized() {
+      return this.maximized;
+    }
+    maximize() {
+      this.maximized = true;
+    }
+    unmaximize() {
+      this.maximized = false;
+    }
+    minimize() {}
+    restore() {}
+    close() {
+      const handler = this.on_close;
+      if (handler) {
+        let prevented = false;
+        handler({ preventDefault: () => (prevented = true) });
+        if (prevented) {
+          this.visible = false;
+          return;
+        }
+      }
+      this.destroyed = true;
+      if (this.on_closed) this.on_closed();
+    }
+  }
+
+  const electron = {
+    app,
+    BrowserWindow,
+    Tray: class {
+      constructor() {
+        calls.tray++;
+      }
+      setToolTip() {}
+      setContextMenu() {}
+      on() {}
+    },
+    Menu: { buildFromTemplate: (template) => ({ template }) },
+    ipcMain: {
+      handle: (channel, handler) => calls.handlers.set(channel, handler),
+    },
+    nativeImage: { createFromPath: () => ({ resize: () => ({}) }) },
+    shell: { openPath: async () => '', openExternal: async () => {} },
+    dialog: {
+      showMessageBox: async () => ({ response: 0 }),
+      showErrorBox: () => {},
+    },
+    __calls: calls,
+    __listeners: listeners,
+  };
+  return electron;
+}
+
+async function bootMain(t) {
+  const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'fpsopt-main-'));
+  const electron = makeElectronStub(userData);
+  const originalLoad = Module._load;
+  Module._load = function load(request, parent, isMain) {
+    if (request === 'electron') return electron;
+    return originalLoad.call(this, request, parent, isMain);
+  };
+  delete require.cache[MAIN];
+  let error = null;
+  try {
+    require(MAIN);
+    // startup() is scheduled by app.whenReady().then(...)
+    await new Promise((resolve) => setTimeout(resolve, 400));
+  } catch (err) {
+    error = err;
+  } finally {
+    Module._load = originalLoad;
+  }
+  t.after(() => {
+    delete require.cache[MAIN];
+    fs.rmSync(userData, { recursive: true, force: true });
+  });
+  return { electron, error, userData, calls: electron.__calls };
+}
+
+test('main process boots, registers IPC and opens the window', async (t) => {
+  const { error, calls, userData } = await bootMain(t);
+  assert.equal(error, null, `startup threw: ${error && error.stack}`);
+  assert.ok(calls.windows.length >= 1, 'a BrowserWindow is created');
+  const win = calls.windows[0];
+  assert.equal(win.loaded, true);
+  assert.ok(win.options.webPreferences.contextIsolation);
+  assert.equal(win.options.webPreferences.nodeIntegration, false);
+  assert.ok(win.options.webPreferences.preload.endsWith(path.join('preload', 'preload.js')));
+  assert.equal(calls.tray, 1);
+  assert.ok(calls.handlers.size >= 40, `handlers registered: ${calls.handlers.size}`);
+  assert.ok(fs.existsSync(path.join(userData, 'logs', 'fps-optimizer.log')), 'logging starts at boot');
+  assert.ok(fs.existsSync(path.join(userData, 'sim')), 'simulation platform is prepared');
+});
+
+test('handlers answer with real data and wrap errors in Turkish', async (t) => {
+  const { calls, error } = await bootMain(t);
+  assert.equal(error, null);
+  const invoke = (channel, payload) => calls.handlers.get(channel)({ sender: null }, payload);
+
+  const info = await invoke('app:info');
+  assert.equal(info.name, 'FPS Optimizer');
+  assert.equal(info.platform, 'sim');
+  assert.ok(info.sys.cpu.name);
+  assert.equal(info.isAdmin, true);
+
+  const dashboard = await invoke('dashboard:data');
+  assert.ok(dashboard.score.total > 0);
+  assert.equal(dashboard.auto.enabled, false);
+  assert.ok(Array.isArray(dashboard.tweaks));
+
+  const applied = await invoke('tweaks:apply', 'game.dvrOff');
+  assert.equal(applied.ok, true);
+  assert.equal((await invoke('tweaks:status', 'game.dvrOff')).applied, true);
+  assert.equal((await invoke('tweaks:revert', 'game.dvrOff')).ok, true);
+
+  const scan = await invoke('minecraft:scan');
+  assert.ok(scan.instances.length >= 4);
+  const detail = await invoke('minecraft:detail', scan.instances[0].id);
+  assert.ok(detail.summary.length > 0);
+
+  const valorant = await invoke('valorant:status');
+  assert.equal(valorant.installed, true);
+
+  const auto = await invoke('auto:set', { enabled: true, priority: 'aboveNormal' });
+  assert.equal(auto.enabled, true);
+  assert.equal(auto.priority, 'aboveNormal');
+  const invalid = await invoke('auto:set', { priority: 'ultra' });
+  assert.equal(invalid.priority, 'high', 'invalid values fall back to the default priority');
+
+  const unknown = await invoke('tweaks:apply', 'does.notExist');
+  assert.match(unknown.__error, /Bilinmeyen ayar/);
+  assert.equal(unknown.userFacing, true);
+
+  const logs = await invoke('logs:list');
+  assert.ok(logs.length > 0);
+});
+
+test('game detection drives a session through the IPC bridge', async (t) => {
+  const { calls, error } = await bootMain(t);
+  assert.equal(error, null);
+  const invoke = (channel, payload) => calls.handlers.get(channel)({ sender: null }, payload);
+
+  await invoke('auto:set', { enabled: true });
+  const start = await invoke('auto:simulateEvent', 'start');
+  assert.equal(start.active, true);
+  assert.equal(start.game.name, 'Valorant');
+  assert.ok(start.actions.length >= 2);
+
+  const live = calls.sent.filter((message) => message.channel === 'session:state');
+  assert.ok(live.length >= 1, 'the renderer is notified');
+
+  const stop = await invoke('auto:simulateEvent', 'stop');
+  assert.equal(stop.active, false);
+  const dashboard = await invoke('dashboard:data');
+  assert.equal(dashboard.score.total > 0, true);
+});
+
+test('settings changes are persisted for the next launch', async (t) => {
+  const { calls, error, userData } = await bootMain(t);
+  assert.equal(error, null);
+  const invoke = (channel, payload) => calls.handlers.get(channel)({ sender: null }, payload);
+  await invoke('settings:set', { key: 'general', patch: { startWithWindows: true, minimizeToTray: false } });
+  assert.ok(calls.loginItem, 'login item is updated');
+  assert.equal(calls.loginItem.openAtLogin, true);
+  const settings = JSON.parse(fs.readFileSync(path.join(userData, 'settings.json'), 'utf8'));
+  assert.equal(settings.general.startWithWindows, true);
+  assert.equal(settings.general.minimizeToTray, false);
+});
+
+test('closing the window hides it when tray mode is on', async (t) => {
+  const { calls, error } = await bootMain(t);
+  assert.equal(error, null);
+  const win = calls.windows[0];
+  win.close();
+  assert.equal(win.destroyed, false, 'the app keeps running in the tray');
+  assert.equal(win.visible, false);
+  win.show();
+  assert.equal(win.visible, true);
+
+  const invoke = (channel, payload) => calls.handlers.get(channel)({ sender: null }, payload);
+  await invoke('settings:set', { key: 'general', patch: { minimizeToTray: false } });
+  win.close();
+  assert.equal(win.destroyed, true, 'with tray mode off the window really closes');
+});
