@@ -98,29 +98,50 @@ function applyLunarSettings(json, presetId, fpsCap) {
   return { changes };
 }
 
+/**
+ * Reads a launcher JSON file, remembering its original encoding (UTF-8 BOM)
+ * so that writing it back does not change how the launcher sees the file.
+ */
+async function readJsonForWrite(file, message) {
+  const { text, encoding } = await fsx.readTextAuto(file);
+  let data;
+  try {
+    data = JSON.parse(text.replace(/^\uFEFF/, ''));
+  } catch {
+    throw new AppError(message || 'Profil dosyası okunamadı (bozuk JSON).');
+  }
+  if (!data || typeof data !== 'object') throw new AppError(message || 'Profil dosyası okunamadı.');
+  return { data, encoding };
+}
+
 async function writeJvmConfig(instance, { ramMb, gc }) {
   const { format, configPath, profileKey } = instance.jvm;
   const existingArgs = instance.jvm.current.args || '';
 
   switch (format) {
     case 'official': {
-      const data = await fsx.readJson(configPath);
+      const { text: raw, encoding } = await fsx.readTextAuto(configPath);
+      let data;
+      try {
+        data = JSON.parse(raw.replace(/^\uFEFF/, ''));
+      } catch {
+        throw new AppError('Launcher profil dosyası okunamadı (bozuk JSON).');
+      }
       const profile = data && data.profiles && data.profiles[profileKey];
       if (!profile) throw new AppError('Launcher profil kaydı bulunamadı.');
       const before = typeof profile.javaArgs === 'string' ? profile.javaArgs : '';
       const { text } = jvm.mergeArgsString(before, { ramMb, gc });
       profile.javaArgs = text;
-      await fsx.writeJsonAtomic(configPath, data);
+      await fsx.writeTextAtomic(configPath, `${JSON.stringify(data, null, 2)}\n`, encoding);
       return { before, after: text };
     }
     case 'modrinth': {
-      const data = await fsx.readJson(configPath);
-      if (!data) throw new AppError('Modrinth profil dosyası okunamadı.');
+      const { data, encoding } = await readJsonForWrite(configPath, 'Modrinth profil dosyası okunamadı.');
       const before = Array.isArray(data.java && data.java.extra_arguments) ? data.java.extra_arguments.join(' ') : '';
       const merged = jvm.mergeArgs(before, { ramMb: null, gc });
       data.java = { ...(data.java || {}), extra_arguments: merged };
       data.memory = { ...(data.memory || {}), minimum: ramMb, maximum: ramMb };
-      await fsx.writeJsonAtomic(configPath, data);
+      await fsx.writeTextAtomic(configPath, `${JSON.stringify(data, null, 2)}\n`, encoding);
       return { before, after: merged.join(' ') };
     }
     case 'prism': {
@@ -140,31 +161,28 @@ async function writeJvmConfig(instance, { ramMb, gc }) {
       return { before, after: merged.join(' ') };
     }
     case 'curseforge': {
-      const data = await fsx.readJson(configPath);
-      if (!data) throw new AppError('CurseForge profil dosyası okunamadı.');
+      const { data, encoding } = await readJsonForWrite(configPath, 'CurseForge profil dosyası okunamadı.');
       const before = typeof data.javaArgsOverride === 'string' ? data.javaArgsOverride : '';
       const merged = jvm.mergeArgs(before, { ramMb: null, gc });
       data.javaArgsOverride = merged.join(' ');
       data.allocatedMemory = ramMb;
       data.isMemoryOverride = true;
-      await fsx.writeJsonAtomic(configPath, data);
+      await fsx.writeTextAtomic(configPath, `${JSON.stringify(data, null, 2)}\n`, encoding);
       return { before, after: merged.join(' ') };
     }
     case 'atlauncher': {
-      const data = await fsx.readJson(configPath);
-      if (!data) throw new AppError('ATLauncher profil dosyası okunamadı.');
+      const { data, encoding } = await readJsonForWrite(configPath, 'ATLauncher profil dosyası okunamadı.');
       data.launcher = data.launcher || {};
       const before = typeof data.launcher.javaArguments === 'string' ? data.launcher.javaArguments : '';
       const merged = jvm.mergeArgs(before, { ramMb: null, gc });
       data.launcher.javaArguments = merged.join(' ');
       data.launcher.maximumMemory = ramMb;
       if ('minimumMemory' in data.launcher) data.launcher.minimumMemory = ramMb;
-      await fsx.writeJsonAtomic(configPath, data);
+      await fsx.writeTextAtomic(configPath, `${JSON.stringify(data, null, 2)}\n`, encoding);
       return { before, after: merged.join(' ') };
     }
     case 'gdlauncher': {
-      const data = await fsx.readJson(configPath);
-      if (!data) throw new AppError('GDLauncher profil dosyası okunamadı.');
+      const { data, encoding } = await readJsonForWrite(configPath, 'GDLauncher profil dosyası okunamadı.');
       const before = Array.isArray(data.javaArgs) ? data.javaArgs.join(' ') : typeof data.javaArgs === 'string' ? data.javaArgs : '';
       const merged = jvm.mergeArgs(before, { ramMb: null, gc });
       data.javaArgs = merged;
@@ -172,7 +190,7 @@ async function writeJvmConfig(instance, { ramMb, gc }) {
         data.memory.max = ramMb;
         if ('min' in data.memory) data.memory.min = ramMb;
       }
-      await fsx.writeJsonAtomic(configPath, data);
+      await fsx.writeTextAtomic(configPath, `${JSON.stringify(data, null, 2)}\n`, encoding);
       return { before, after: merged.join(' ') };
     }
     default:

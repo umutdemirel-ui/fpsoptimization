@@ -29,6 +29,20 @@ const LAUNCHERS = [
   { id: 'hmcl', name: 'Hello Minecraft!', process: 'HMCL.exe', root: (p) => joinPath(p.userProfile, '.hmcl') },
 ];
 
+/**
+ * Reads a JSON file written by a launcher. Damaged or partially written files
+ * must not remove the instance from the list, so parsing errors are logged and
+ * reported as `null`.
+ */
+async function readJsonSafe(file, logger, label) {
+  try {
+    return await fsx.readJson(file);
+  } catch (err) {
+    if (logger) logger.warn(`${label || file} okunamadı: ${err.message}`);
+    return null;
+  }
+}
+
 const SEARCH_SKIP = [
   'assets',
   'libraries',
@@ -204,12 +218,12 @@ async function scanOfficial(def, root) {
   return out;
 }
 
-async function scanModrinth(def, root) {
+async function scanModrinth(def, root, { logger } = {}) {
   const out = [];
   for (const dirName of await fsx.listDirs(root)) {
     const dir = joinPath(root, dirName);
     const profileFile = joinPath(dir, 'profile.json');
-    const data = await fsx.readJson(profileFile);
+    const data = await readJsonSafe(profileFile, logger, profileFile);
     if (!data) {
       if (await fsx.isFile(joinPath(dir, 'options.txt'))) {
         out.push(await finalize({ launcherId: def.id, launcherName: def.name, name: dirName, gameDir: dir }));
@@ -241,12 +255,12 @@ async function scanModrinth(def, root) {
   return out;
 }
 
-async function scanCurseForge(def, root) {
+async function scanCurseForge(def, root, { logger } = {}) {
   const out = [];
   for (const dirName of await fsx.listDirs(root)) {
     const dir = joinPath(root, dirName);
     const manifest = joinPath(dir, 'minecraftinstance.json');
-    const data = await fsx.readJson(manifest);
+    const data = await readJsonSafe(manifest, logger, manifest);
     if (!data) continue;
     const base = data.baseModLoader || {};
     out.push(
@@ -273,7 +287,7 @@ async function scanCurseForge(def, root) {
   return out;
 }
 
-async function scanPrism(def, root) {
+async function scanPrism(def, root, { logger } = {}) {
   const out = [];
   for (const dirName of await fsx.listDirs(root)) {
     const dir = joinPath(root, dirName);
@@ -294,7 +308,8 @@ async function scanPrism(def, root) {
     let gameVersion = null;
     let loader = null;
     let loaderVersion = null;
-    const pack = await fsx.readJson(joinPath(dir, 'mmc-pack.json'));
+    const packPath = joinPath(dir, 'mmc-pack.json');
+    const pack = await readJsonSafe(packPath, logger, packPath);
     if (pack && Array.isArray(pack.components)) {
       for (const component of pack.components) {
         const uid = String(component.uid || '');
@@ -338,12 +353,12 @@ async function scanPrism(def, root) {
   return out;
 }
 
-async function scanATLauncher(def, root) {
+async function scanATLauncher(def, root, { logger } = {}) {
   const out = [];
   for (const dirName of await fsx.listDirs(root)) {
     const dir = joinPath(root, dirName);
     const file = joinPath(dir, 'instance.json');
-    const data = await fsx.readJson(file);
+    const data = await readJsonSafe(file, logger, file);
     if (!data) continue;
     const mc = data.minecraft || {};
     const modLoader = mc.modLoader || data.modLoader || {};
@@ -373,12 +388,12 @@ async function scanATLauncher(def, root) {
   return out;
 }
 
-async function scanGDLauncher(def, root) {
+async function scanGDLauncher(def, root, { logger } = {}) {
   const out = [];
   for (const dirName of await fsx.listDirs(root)) {
     const dir = joinPath(root, dirName);
     const file = joinPath(dir, 'instance.json');
-    const data = await fsx.readJson(file);
+    const data = await readJsonSafe(file, logger, file);
     if (!data) continue;
     let gameDir = dir;
     for (const candidate of [joinPath(dir, '.minecraft'), joinPath(dir, 'minecraft')]) {
@@ -482,7 +497,7 @@ async function scanAll(paths, { logger } = {}) {
     launchers.push(entry);
     if (!found) continue;
     try {
-      const foundInstances = await SCANNERS[def.id](def, root);
+      const foundInstances = await SCANNERS[def.id](def, root, { logger });
       for (const instance of foundInstances) {
         const key = (instance.optionsPath || instance.gameDir || instance.id).toLowerCase();
         if (seen.has(key)) continue;
