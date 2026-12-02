@@ -71,7 +71,7 @@ jobs:
           $tag = "v0.1.0"
           gh release view $tag 2>$null
           if ($LASTEXITCODE -ne 0) {
-            gh release create $tag --title "FPS Optimizer 0.1.0" --notes "Windows x64 kurulum dosyası. Kurulumdan sonra uygulamayı yönetici olarak çalıştırın." --prerelease
+            gh release create $tag --title "FPS Optimizer 0.1.0" --notes "Windows x64 kurulum dosyası. Kurulumdan sonra sistem ayarları için uygulamayı yönetici olarak çalıştırın." --latest
           }
           gh release upload $tag (Get-ChildItem dist/*.exe).FullName --clobber
           gh release upload $tag (Get-ChildItem dist/*.blockmap -ErrorAction SilentlyContinue).FullName --clobber 2>$null
