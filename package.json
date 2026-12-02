@@ -1,0 +1,63 @@
+{
+  "name": "fps-optimizer",
+  "productName": "FPS Optimizer",
+  "version": "0.1.0",
+  "description": "Minecraft ve FPS oyunları için otomatik performans optimizasyonu (Windows masaüstü uygulaması)",
+  "main": "src/main/main.js",
+  "private": true,
+  "license": "MIT",
+  "author": "umutdemirel-ui",
+  "scripts": {
+    "start": "electron .",
+    "dev:sim": "FPSOPT_DEMO=1 electron .",
+    "test": "node --test \"tests/**/*.test.js\"",
+    "build:win": "electron-builder --win --x64 --publish never",
+    "dev": "electron ."
+  },
+  "devDependencies": {
+    "electron": "45.2.1",
+    "electron-builder": "26.18.0",
+    "jsdom": "31.0.1"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "build": {
+    "appId": "com.fpsoptimizer.app",
+    "productName": "FPS Optimizer",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "src/**/*",
+      "package.json",
+      "!**/*.map"
+    ],
+    "asar": true,
+    "compression": "maximum",
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "src/renderer/img/icon.png",
+      "artifactName": "FPS-Optimizer-${version}-${arch}.${ext}",
+      "requestedExecutionLevel": "asInvoker"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "FPS Optimizer",
+      "deleteAppDataOnUninstall": false,
+      "uninstallDisplayName": "FPS Optimizer"
+    }
+  }
+}

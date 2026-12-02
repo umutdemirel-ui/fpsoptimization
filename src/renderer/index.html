@@ -1,0 +1,414 @@
+<!doctype html>
+<html lang="tr">
+  <head>
+    <meta charset="utf-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'none';" />
+    <title>FPS Optimizer</title>
+    <link rel="stylesheet" href="css/app.css" />
+  </head>
+  <body>
+    <div class="app">
+      <aside class="sidebar">
+        <div class="brand">
+          <img src="img/icon.png" alt="" />
+          <div class="brand-text">
+            <strong>FPS Optimizer</strong>
+            <span id="brand-sub">Oyun performansı</span>
+          </div>
+        </div>
+
+        <nav class="nav">
+          <div class="nav-label">Genel</div>
+          <button data-nav="panel" class="active">
+            <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 13h8V3H3zM13 21h8V11h-8zM13 7h8V3h-8zM3 21h8v-4H3z"/></svg>
+            <span class="label">Panel</span>
+          </button>
+          <button data-nav="optimizasyon">
+            <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M13 2 4 14h6l-1 8 9-12h-6z"/></svg>
+            <span class="label">Sistem optimizasyonu</span>
+          </button>
+          <button data-nav="otomatik">
+            <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3v3M12 18v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M3 12h3M18 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/><circle cx="12" cy="12" r="4"/></svg>
+            <span class="label">Otomatik oyun modu</span>
+            <i class="badge-dot" id="auto-dot"></i>
+          </button>
+
+          <div class="nav-label">Oyunlar</div>
+          <button data-nav="minecraft">
+            <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 2 3 7v10l9 5 9-5V7z"/><path d="M3 7l9 5 9-5M12 12v10"/></svg>
+            <span class="label">Minecraft</span>
+          </button>
+          <button data-nav="valorant">
+            <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 4h16v6l-8 10L4 10z"/><path d="M8 8h8"/></svg>
+            <span class="label">Valorant</span>
+          </button>
+
+          <div class="nav-label">Sistem</div>
+          <button data-nav="sistem">
+            <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="18" height="12" rx="2"/><path d="M8 21h8M12 15v6"/></svg>
+            <span class="label">Sistem bilgisi</span>
+          </button>
+          <button data-nav="gunluk">
+            <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 5h16v14H4z"/><path d="M8 9h8M8 13h8M8 17h5"/></svg>
+            <span class="label">Günlük</span>
+          </button>
+          <button data-nav="ayarlar">
+            <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+            <span class="label">Ayarlar</span>
+          </button>
+        </nav>
+
+        <div class="sidebar-footer">
+          <div class="sys-chip" id="sys-chip">
+            <b id="chip-os">Sistem okunuyor…</b>
+            <span id="chip-cpu">—</span>
+            <span id="chip-gpu">—</span>
+          </div>
+        </div>
+      </aside>
+
+      <div class="main">
+        <header class="topbar">
+          <h1 id="page-title">Panel</h1>
+          <span class="sub" id="page-sub"></span>
+          <div class="topbar-actions">
+            <span class="pill muted" id="mode-pill">—</span>
+            <span class="pill bad hidden" id="admin-pill">Yönetici değil</span>
+            <button class="btn small ghost" id="btn-refresh" title="Yenile">Yenile</button>
+          </div>
+        </header>
+
+        <div class="content" id="content">
+          <!-- ------------------------------------------------------------ panel -->
+          <section class="page active" id="page-panel">
+            <div id="admin-banner"></div>
+
+            <div id="session-card-wrap" style="margin-bottom: 14px"></div>
+
+            <div class="grid cols-3" style="margin-top: 14px">
+              <div class="card">
+                <div class="score-wrap">
+                  <div class="ring" id="score-ring">
+                    <svg width="104" height="104" viewBox="0 0 104 104">
+                      <circle cx="52" cy="52" r="44" stroke="#1b2740" stroke-width="9" fill="none" />
+                      <circle id="ring-fg" cx="52" cy="52" r="44" stroke="url(#ring-grad)" stroke-width="9" fill="none"
+                              stroke-linecap="round" stroke-dasharray="276.5" stroke-dashoffset="276.5" />
+                      <defs>
+                        <linearGradient id="ring-grad" x1="0" y1="0" x2="1" y2="1">
+                          <stop offset="0%" stop-color="#3b82f6" />
+                          <stop offset="100%" stop-color="#22c55e" />
+                        </linearGradient>
+                      </defs>
+                    </svg>
+                    <div class="center"><b id="score-value">—</b><span>hazır</span></div>
+                  </div>
+                  <div class="score-meta">
+                    <div class="title" style="font-weight: 600">Optimizasyon puanı</div>
+                    <div class="line" id="score-line">Önerilen ayarlar hesaplanıyor…</div>
+                    <div class="btn-row" style="margin-top: 4px">
+                      <button class="btn success small" id="btn-apply-recommended">Önerilenleri uygula</button>
+                      <button class="btn small ghost" id="btn-go-tweaks">Tümünü gör</button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="card">
+                <div class="card-head"><h2>Sistem</h2><span class="spacer"></span><span class="pill muted" id="sys-badge">—</span></div>
+                <div class="stat-line"><span>İşlemci</span><b id="sys-cpu">—</b></div>
+                <div class="stat-line"><span>Ekran kartı</span><b id="sys-gpu">—</b></div>
+                <div class="stat-line"><span>Bellek</span><b id="sys-ram">—</b></div>
+                <div class="stat-line"><span>Ekran</span><b id="sys-display">—</b></div>
+                <div class="stat-line"><span>Güç planı</span><b id="sys-power">—</b></div>
+              </div>
+
+              <div class="card">
+                <div class="card-head"><h2>Hızlı işlemler</h2></div>
+                <div class="btn-row">
+                  <button class="btn small" id="btn-restore-point">Geri yükleme noktası oluştur</button>
+                  <button class="btn small" id="btn-clean-temp">Geçici dosyaları temizle</button>
+                  <button class="btn small" id="btn-flush-dns">DNS önbelleğini temizle</button>
+                  <button class="btn small ghost" id="btn-refresh-mc">Minecraft'ı tara</button>
+                </div>
+                <div class="divider"></div>
+                <p class="small muted-2">Bu işlemler kalıcı bir ayarı değiştirmez; yalnızca bakım yapar.</p>
+              </div>
+            </div>
+
+            <div class="grid cols-2" style="margin-top: 14px">
+              <div class="card">
+                <div class="card-head">
+                  <h2>Minecraft profilleri</h2>
+                  <span class="spacer"></span>
+                  <span class="pill muted" id="mc-count">—</span>
+                </div>
+                <div id="mc-quick"></div>
+              </div>
+              <div class="card">
+                <div class="card-head">
+                  <h2>Valorant</h2>
+                  <span class="spacer"></span>
+                  <span class="pill muted" id="val-quick-badge">—</span>
+                </div>
+                <div id="val-quick"></div>
+              </div>
+            </div>
+          </section>
+
+          <!-- --------------------------------------------------- optimizasyon -->
+          <section class="page" id="page-optimizasyon">
+            <div class="banner info">
+              <span class="ico">ℹ️</span>
+              <div>
+                <b>Her ayar geri alınabilir.</b> Yapılan her değişikliğin önceki değeri kaydedilir; "Geri al" ile tam olarak eski haline döner.
+                Değişikliklerin çoğu oturumu kapatmayı veya yeniden başlatmayı gerektirmeden etkili olur.
+              </div>
+            </div>
+            <div class="card flush">
+              <div style="padding: 15px 18px 4px">
+                <div class="card-head">
+                  <h2>Önerilen ayarlar</h2>
+                  <span class="spacer"></span>
+                  <div class="btn-row">
+                    <button class="btn small success" id="btn-tweaks-apply-all">Önerilenleri uygula</button>
+                    <button class="btn small ghost" id="btn-tweaks-revert-all">Tümünü geri al</button>
+                  </div>
+                </div>
+                <div class="grid cols-3" style="margin-bottom: 10px">
+                  <div class="kpi"><span class="label">Uygulanan</span><span class="value" id="tw-applied">—</span><span class="foot" id="tw-applied-foot">—</span></div>
+                  <div class="kpi"><span class="label">Ortam</span><span class="value" id="tw-env">—</span><span class="foot">simülasyon / Windows</span></div>
+                  <div class="kpi"><span class="label">Yönetici</span><span class="value" id="tw-admin">—</span><span class="foot">bazı ayarlar için gerekir</span></div>
+                </div>
+                <div class="bar"><i id="tw-bar" style="width: 0%"></i></div>
+              </div>
+              <div class="tabs" id="tweak-tabs" style="margin: 12px 18px 0"></div>
+              <div style="padding: 4px 18px 14px" id="tweak-list"></div>
+            </div>
+          </section>
+
+          <!-- -------------------------------------------------------- otomatik -->
+          <section class="page" id="page-otomatik">
+            <div class="grid cols-2">
+              <div class="card">
+                <div class="card-head">
+                  <h2>Otomatik oyun modu</h2>
+                  <span class="spacer"></span>
+                  <label class="switch"><input type="checkbox" id="auto-enabled" /><span class="track"></span></label>
+                </div>
+                <p>Oyun başladığında seçili optimizasyonları kendiliğinden uygular, oyun kapanınca <b>hepsini geri alır</b>. Arka planda çalışır; panel kapalıyken de devam eder.</p>
+                <div class="divider"></div>
+                <div class="list">
+                  <div class="list-item">
+                    <div class="grow"><div class="title">Yüksek performans güç planı</div><div class="desc">Oyun süresince etkinleştirilir, sonra eski plana dönülür.</div></div>
+                    <label class="switch"><input type="checkbox" data-auto="powerPlan" /><span class="track"></span></label>
+                  </div>
+                  <div class="list-item">
+                    <div class="grow"><div class="title">Bildirimleri sessize al</div><div class="desc">Masaüstü bildirimleri oyun sırasında gizlenir.</div></div>
+                    <label class="switch"><input type="checkbox" data-auto="notificationsOff" /><span class="track"></span></label>
+                  </div>
+                  <div class="list-item">
+                    <div class="grow"><div class="title">İşlem önceliğini yükselt</div><div class="desc">Oyun işlemi öne alınır. Yanıt vermeme riskini azaltmak için "Normalin üstü" önerilir.</div></div>
+                    <select id="auto-priority" style="width: 170px">
+                      <option value="off">Kapalı</option>
+                      <option value="normal">Normal</option>
+                      <option value="aboveNormal">Normalin üstü</option>
+                      <option value="high">Yüksek</option>
+                    </select>
+                  </div>
+                  <div class="list-item">
+                    <div class="grow"><div class="title">Arka plan uygulamalarını kapat</div><div class="desc">Aşağıdaki listede işaretlediğiniz uygulamalar oyun sırasında kapatılır.</div></div>
+                    <label class="switch"><input type="checkbox" data-auto="killBackground" /><span class="track"></span></label>
+                  </div>
+                </div>
+                <div class="form-row" style="margin-top: 12px">
+                  <label class="field">Tarama sıklığı (ms)
+                    <input type="number" id="auto-poll" min="1000" max="10000" step="500" style="width: 120px" />
+                  </label>
+                </div>
+              </div>
+
+              <div class="card">
+                <div class="card-head"><h2>Arka plan uygulamaları</h2><span class="spacer"></span><span class="pill muted" id="bg-count">—</span></div>
+                <p class="small muted-2">Sistem süreçleri, anti-cheat ve oyunlar hiçbir zaman kapatılmaz. Liste bellek kullanımına göre sıralanır.</p>
+                <div id="bg-list" style="max-height: 340px; overflow-y: auto; margin-top: 6px"></div>
+                <div class="divider"></div>
+                <div class="btn-row">
+                  <button class="btn small" id="btn-bg-save">Seçimi kaydet</button>
+                  <button class="btn small danger" id="btn-bg-kill">Şimdi kapat</button>
+                  <label class="inline small muted"><input type="checkbox" id="bg-suggested" /> Önerilenleri seç</label>
+                </div>
+              </div>
+            </div>
+
+            <div class="card" style="margin-top: 14px">
+              <div class="card-head">
+                <h2>Oyun listesi</h2>
+                <span class="spacer"></span>
+                <button class="btn small ghost" id="btn-add-game">Oyun ekle</button>
+              </div>
+              <p class="small muted-2">Bu oyunlardan biri çalıştığında otomatik mod devreye girer. Minecraft tüm launcher'larında (java.exe üzerinden) tanınır.</p>
+              <div id="game-list" style="margin-top: 8px"></div>
+            </div>
+
+            <div class="card" style="margin-top: 14px">
+              <div class="card-head"><h2>Etkin oturum</h2><span class="spacer"></span><span class="pill muted" id="live-pill">bekleniyor</span></div>
+              <div id="live-session" class="muted small">Şu anda algılanan oyun yok. Oyunu başlattığınızda burada görünecek.</div>
+            </div>
+          </section>
+
+          <!-- --------------------------------------------------------- minecraft -->
+          <section class="page" id="page-minecraft">
+            <div class="card">
+              <div class="card-head">
+                <h2>Minecraft launcher'ları</h2>
+                <span class="spacer"></span>
+                <button class="btn small" id="btn-mc-scan">Yeniden tara</button>
+              </div>
+              <div id="mc-launchers" class="chips"></div>
+              <div class="divider"></div>
+              <div class="grid cols-2">
+                <div>
+                  <div class="card-head"><h2 style="font-size: 13px">Profiller</h2><span class="spacer"></span><span class="pill muted" id="mc-instance-count">—</span></div>
+                  <div id="mc-instances" style="max-height: 420px; overflow-y: auto"></div>
+                </div>
+                <div id="mc-detail" class="muted small">Bir profil seçin.</div>
+              </div>
+            </div>
+          </section>
+
+          <!-- ---------------------------------------------------------- valorant -->
+          <section class="page" id="page-valorant">
+            <div id="val-banner"></div>
+            <div class="grid cols-2">
+              <div class="card">
+                <div class="card-head"><h2>Grafik ön ayarları</h2><span class="spacer"></span><span class="pill muted" id="val-state">—</span></div>
+                <p class="small muted-2">Yalnızca kendi <span class="mono">GameUserSettings.ini</span> dosyanız düzenlenir. Oyun belleğine, Riot Client'a veya Vanguard'a dokunulmaz.</p>
+                <div id="val-presets" style="margin-top: 10px"></div>
+                <div class="divider"></div>
+                <div class="card-head"><h2 style="font-size: 13px">Mevcut ayarlar</h2></div>
+                <div id="val-summary"></div>
+              </div>
+              <div class="card">
+                <div class="card-head"><h2>Yedekler</h2></div>
+                <div id="val-backups" class="muted small">Yedek yok.</div>
+                <div class="divider"></div>
+                <div class="card-head"><h2 style="font-size: 13px">Bilgilendirme</h2></div>
+                <ul class="small muted" id="val-notes" style="padding-left: 18px; margin: 0"></ul>
+                <div class="divider"></div>
+                <div class="stat-line"><span>Ayar dosyası</span><b class="mono small" id="val-config">—</b></div>
+                <div class="stat-line"><span>Kurulum yolu</span><b class="mono small" id="val-install">—</b></div>
+              </div>
+            </div>
+          </section>
+
+          <!-- ----------------------------------------------------------- sistem -->
+          <section class="page" id="page-sistem">
+            <div class="grid cols-4" id="sys-kpis"></div>
+            <div class="card" style="margin-top: 14px">
+              <div class="card-head"><h2>Donanım</h2><span class="spacer"></span><button class="btn small ghost" id="btn-sys-refresh">Yenile</button></div>
+              <div id="sys-table"></div>
+            </div>
+            <div class="grid cols-2" style="margin-top: 14px">
+              <div class="card">
+                <div class="card-head"><h2>Java çalıştırılabilir dosyaları</h2></div>
+                <div id="java-list" class="muted small">—</div>
+              </div>
+              <div class="card">
+                <div class="card-head"><h2>Uygulama bilgisi</h2></div>
+                <div id="app-info" class="muted small">—</div>
+              </div>
+            </div>
+          </section>
+
+          <!-- ----------------------------------------------------------- gunluk -->
+          <section class="page" id="page-gunluk">
+            <div class="card flush">
+              <div style="padding: 14px 18px" class="card-head">
+                <h2>Günlük</h2>
+                <span class="spacer"></span>
+                <div class="btn-row">
+                  <button class="btn small ghost" id="btn-open-logs">Klasörü aç</button>
+                  <button class="btn small ghost" id="btn-clear-logs">Temizle</button>
+                </div>
+              </div>
+              <div style="padding: 0 18px 16px">
+                <div class="log-view" id="log-view"></div>
+              </div>
+            </div>
+          </section>
+
+          <!-- ---------------------------------------------------------- ayarlar -->
+          <section class="page" id="page-ayarlar">
+            <div class="grid cols-2">
+              <div class="card">
+                <div class="card-head"><h2>Genel</h2></div>
+                <div class="list">
+                  <div class="list-item">
+                    <div class="grow"><div class="title">Windows ile birlikte başlat</div><div class="desc">Otomatik oyun modu bilgisayar açılınca hazır olur.</div></div>
+                    <label class="switch"><input type="checkbox" data-general="startWithWindows" /><span class="track"></span></label>
+                  </div>
+                  <div class="list-item">
+                    <div class="grow"><div class="title">Kapatınca sistem tepsisine küçült</div><div class="desc">Kapatma düğmesi uygulamayı sonlandırmaz.</div></div>
+                    <label class="switch"><input type="checkbox" data-general="minimizeToTray" /><span class="track"></span></label>
+                  </div>
+                  <div class="list-item">
+                    <div class="grow"><div class="title">Başlangıçta geri yükleme noktası oluştur</div><div class="desc">Windows'ta ilk değişiklikten önce sistem geri yükleme noktası oluşturulur.</div></div>
+                    <label class="switch"><input type="checkbox" data-general="restorePoint" /><span class="track"></span></label>
+                  </div>
+                </div>
+              </div>
+              <div class="card">
+                <div class="card-head"><h2>Minecraft</h2></div>
+                <div class="list">
+                  <div class="list-item">
+                    <div class="grow"><div class="title">Varsayılan FPS sınırı</div><div class="desc">Ön ayar uygulanırken kullanılır.</div></div>
+                    <select id="mc-fps-cap" style="width: 190px">
+                      <option value="keep">Dokunma</option>
+                      <option value="refresh">Ekran hızı + %10</option>
+                      <option value="unlimited">Sınırsız</option>
+                      <option value="custom">Özel</option>
+                    </select>
+                  </div>
+                  <div class="list-item">
+                    <div class="grow"><div class="title">Özel FPS değeri</div><div class="desc">10 – 260 arası.</div></div>
+                    <input type="number" id="mc-custom-fps" min="10" max="260" style="width: 110px" />
+                  </div>
+                  <div class="list-item">
+                    <div class="grow"><div class="title">JVM çöp toplama bayrakları</div><div class="desc">G1GC bayrakları eklenir; takılmaları azaltır.</div></div>
+                    <label class="switch"><input type="checkbox" data-mc="gcFlags" /><span class="track"></span></label>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="card" style="margin-top: 14px">
+              <div class="card-head"><h2>Yönetici hakları</h2><span class="spacer"></span><span class="pill muted" id="admin-state">—</span></div>
+              <p class="small muted-2">Bazı ayarlar (sistem geneli kayıt defteri, güç planı, Game DVR politikası) yönetici hakları olmadan uygulanamaz. Yönetici olmayan ayarlar çalışmaya devam eder.</p>
+              <div class="btn-row">
+                <button class="btn primary small" id="btn-elevate">Yönetici olarak yeniden başlat</button>
+                <button class="btn small ghost" id="btn-open-data">Veri klasörünü aç</button>
+              </div>
+            </div>
+
+            <div class="card" style="margin-top: 14px">
+              <div class="card-head"><h2>Güvenlik</h2></div>
+              <p class="small muted">
+                FPS Optimizer oyun süreçlerinin belleğine erişmez, kod enjekte etmez ve hile/anti-cheat yazılımlarına müdahale etmez.
+                Yalnızca ayar dosyalarını ve Windows'un kendi ayarlarını değiştirir. İnternet yalnızca Modrinth'ten mod indirirken kullanılır;
+                indirilen dosyalar SHA-512 ile doğrulanır.
+              </p>
+            </div>
+          </section>
+        </div>
+      </div>
+    </div>
+
+    <div class="toasts" id="toasts"></div>
+    <div id="modal-root"></div>
+
+    <script src="js/api.js"></script>
+    <script src="js/ui.js"></script>
+    <script src="js/pages.js"></script>
+    <script src="js/app.js"></script>
+  </body>
+</html>
