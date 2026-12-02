@@ -10,6 +10,33 @@ Uygulama oyun süreçlerinin belleğine erişmez, kod enjekte etmez, hile/anti-c
 
 değiştirir. Her değişiklikten önce dosyanın yedeği alınır, kayıt defteri değerlerinin önceki hâli saklanır ve tek tıkla geri alınabilir.
 
+## İndirme (Windows)
+
+Kurulum dosyası GitHub Releases üzerinde hazır:
+
+**[⬇ FPS-Optimizer-0.1.0-x64.exe](https://github.com/umutdemirel-ui/fpsoptimization/releases/latest)** (~116 MB)
+
+1. Bağlantıdan `FPS-Optimizer-0.1.0-x64.exe` dosyasını indirin.
+2. Çalıştırın. Uygulama **imzasız** olduğu için Windows SmartScreen "Windows korumalı bilgisayarınız" uyarısı gösterebilir:
+   **Ek bilgi → Yine de çalıştır**.
+3. Kurulum kullanıcı hesabına yapılır, yönetici izni istemez. Masaüstü ve Başlat menüsü kısayolu oluşur.
+4. İlk açılıştan sonra sistem geneli ayarlar için **Ayarlar → Yönetici olarak yeniden başlat** düğmesini kullanın.
+
+> Yönetici hakları yalnızca kayıt defterinin `HKLM` bölümü, güç planı ve ağ ayarları için gerekir; diğer her şey yönetici olmadan çalışır.
+
+### Alternatif: kaynaktan derleme
+
+```powershell
+git clone https://github.com/umutdemirel-ui/fpsoptimization.git
+cd fpsoptimization
+npm install
+npm run build:win      # dist/FPS-Optimizer-0.1.0-x64.exe
+# veya kurulum dosyası olmadan:
+npm start
+```
+
+Her sürümde GitHub Actions (`.github/workflows/build-windows.yml`) testleri çalıştırır, Windows x64 kurulum dosyasını üretir, artifact olarak yükler ve `v0.1.0` sürümüne ekler.
+
 ## Ekran görüntüleri
 
 | Panel | Sistem optimizasyonu |
