@@ -494,6 +494,13 @@ product_install_full_path: "${install.replace(/\\/g, '/')}"
   const sim = {
     root: base,
     games: Object.keys(SIM_GAMES),
+    /** Simulated display refresh rate in Hz (used by the FPS cap suggestions). */
+    refreshRate: 144,
+    setRefreshRate(hz) {
+      const value = Number(hz);
+      if (Number.isFinite(value) && value >= 30 && value <= 500) sim.refreshRate = Math.round(value);
+      return sim.refreshRate;
+    },
     async startGame(gameId) {
       await ensureFixtures();
       if (!SIM_GAMES[gameId]) throw new Error(`Bilinmeyen simülasyon oyunu: ${gameId}`);
@@ -537,7 +544,7 @@ product_install_full_path: "${install.replace(/\\/g, '/')}"
         cpu: { name: 'AMD Ryzen 5 5600X 6-Core Processor', cores: 6, threads: 12 },
         memory: { totalBytes: 16 * 1024 * 1024 * 1024, freeBytes: 7.4 * 1024 * 1024 * 1024 },
         gpu: [{ name: 'NVIDIA GeForce RTX 3060', driverVersion: '32.0.15.7602', vramBytes: 12 * 1024 * 1024 * 1024 }],
-        displays: [{ refreshRate: 144, resolution: '1920 x 1080' }],
+        displays: [{ refreshRate: sim.refreshRate, resolution: '1920 x 1080' }],
         disks: [{ name: 'Samsung SSD 980 1TB', mediaType: 'SSD', sizeBytes: 1000204886016 }],
         isLaptop: false,
         powerPlan: await power.getActivePlan(),
@@ -545,7 +552,8 @@ product_install_full_path: "${install.replace(/\\/g, '/')}"
     },
     getMemoryTotal: () => 16 * 1024 * 1024 * 1024,
     async getRefreshRate() {
-      return 144;
+      await ensureFixtures();
+      return sim.refreshRate;
     },
     async findJava() {
       await ensureFixtures();

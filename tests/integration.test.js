@@ -317,6 +317,54 @@ test('detector ignores java servers and plain java programs', () => {
   assert.equal(isMinecraftCommandLine(''), false);
 });
 
+test('a game hand-off ends the old session and starts a new one', async (t) => {
+  const { platform, settings, session, logger } = await bootstrap(t);
+  await settings.set('auto', { enabled: true });
+  const detector = new GameDetector({ platform, logger, catalog: () => buildCatalog([]), intervalMs: 20, confirm: 1 });
+  const events = [];
+  detector.on('game-start', async (current) => {
+    events.push(`start:${current.game.id}`);
+    await session.start(current.game, { pid: current.pid, name: current.name });
+  });
+  detector.on('game-stop', async (ended) => {
+    events.push(`stop:${ended.game.id}`);
+    await session.stop('game-end');
+  });
+  try {
+    await platform.sim.startGame('valorant');
+    detector.start();
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    assert.equal(session.getState().active, true);
+
+    await platform.sim.stopGame('valorant');
+    await platform.sim.startGame('cs2');
+    await new Promise((resolve) => setTimeout(resolve, 400));
+
+    assert.deepEqual(events, ['start:valorant', 'stop:valorant', 'start:cs2']);
+    assert.equal(session.getState().active, true);
+    assert.equal(session.getState().game.id, 'cs2');
+    assert.equal((await platform.power.getActivePlan()).guid, PLANS.high);
+  } finally {
+    detector.stop();
+    await platform.sim.stopAllGames();
+    await session.stop('test-end');
+  }
+  assert.equal((await platform.power.getActivePlan()).guid, PLANS.balanced);
+});
+
+test('simultaneous stop and start keep exactly one session', async (t) => {
+  const { platform, settings, session } = await bootstrap(t);
+  await settings.set('auto', { enabled: true });
+  await session.start({ id: 'valorant', name: 'Valorant', kind: 'fps' }, { pid: 6001, name: 'VALORANT-Win64-Shipping.exe' });
+  const stopping = session.stop('swap');
+  const starting = session.start({ id: 'cs2', name: 'Counter-Strike 2', kind: 'fps' }, { pid: 7001, name: 'cs2.exe' });
+  await Promise.all([stopping, starting]);
+  assert.equal(session.getState().active, true);
+  assert.equal(session.getState().game.id, 'cs2');
+  await session.stop('cleanup');
+  assert.equal(session.getState().active, false);
+});
+
 test('background app list hides protected processes and marks suggestions', async (t) => {
   const { platform } = await bootstrap(t);
   const list = await listBackgroundApps(platform, ['chrome.exe']);

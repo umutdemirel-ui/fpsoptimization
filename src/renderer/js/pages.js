@@ -425,10 +425,17 @@
         <span class="pulse"></span>
         <div class="grow">
           <div class="title" style="font-weight: 600">${ui.esc(session.game.name)} · ${ui.duration(session.durationMs)}</div>
-          <div class="desc muted small">${ui.esc((session.actions || []).join(' · '))}</div>
+          <div class="desc muted small">${ui.esc(session.processName || 'Oyun çalışıyor')} · ${(session.problems || []).length ? ui.esc(session.problems.length + ' uyarı') : 'sorun yok'}</div>
         </div>
+        <button class="btn small danger" data-stop-session>Oturumu bitir</button>
       </div>
       <div class="chips">${(session.actions || []).map((a) => `<span class="chip ok">${ui.esc(a)}</span>`).join('')}</div>`;
+    const stopButton = host.querySelector('[data-stop-session]');
+    if (stopButton)
+      stopButton.addEventListener('click', async () => {
+        const result = await ui.task('stop', () => api('session:stop'));
+        if (result) renderLive(result);
+      });
   }
 
   pages.otomatik = {
@@ -493,6 +500,21 @@
         };
       const addGame = ui.$('#btn-add-game');
       if (addGame) addGame.onclick = addCustomGame;
+
+      const isSim = state.dashboard && state.dashboard.platform === 'sim';
+      for (const sel of ['#sim-controls', '#sim-note']) {
+        const node = ui.$(sel);
+        if (node) node.classList.toggle('hidden', !isSim);
+      }
+      ui.$$('[data-sim]').forEach((btn) =>
+        btn.addEventListener('click', async () => {
+          const result = await ui.task('sim', () => api('auto:simulateEvent', btn.dataset.sim));
+          if (result) {
+            renderLive(result);
+            ui.toast(btn.dataset.sim === 'start' ? 'Simüle edilen oturum başladı.' : 'Simüle edilen oturum geri alındı.', 'info');
+          }
+        })
+      );
     },
   };
 

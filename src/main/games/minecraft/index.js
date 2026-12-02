@@ -292,6 +292,12 @@ class MinecraftService {
   async applyPreset(id, presetId, opts = {}) {
     const inst = this.require(id);
     if (!options.PRESETS[presetId]) throw new AppError('Bilinmeyen ön ayar.');
+    if (opts.fpsCap === 'custom') {
+      const customFps = Number(opts.customFps);
+      if (!Number.isFinite(customFps) || customFps < 10 || customFps > 260) {
+        throw new AppError('Özel FPS değeri 10 ile 260 arasında olmalı.');
+      }
+    }
     if (!inst.optionsPath && !inst.lunarSettingsPath) {
       throw new AppError('Bu profil için ayar dosyası bulunamadı. Oyunu en az bir kez başlatıp tekrar deneyin.');
     }

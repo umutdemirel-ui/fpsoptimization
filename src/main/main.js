@@ -16,6 +16,7 @@ const { findMinecraftProcess } = require('./optimizer/processUtil');
 const { MinecraftService } = require('./games/minecraft');
 const { ValorantService } = require('./games/valorant');
 const { AppError, toUserMessage } = require('./util/errors');
+const fsx = require('./util/fsx');
 
 const ICON = path.join(__dirname, '..', 'renderer', 'img', 'icon.png');
 
@@ -41,8 +42,12 @@ const state = {
   valorant: null,
 };
 
+function userDataDir() {
+  return app.getPath('userData');
+}
+
 function createServices() {
-  const userData = app.getPath('userData');
+  const userData = userDataDir();
   state.logger = new Logger({ file: path.join(userData, 'logs', 'fps-optimizer.log') });
   state.settings = new Settings({ file: path.join(userData, 'settings.json'), logger: state.logger });
   state.journal = new Journal({ file: path.join(userData, 'tweaks-state.json'), logger: state.logger });
@@ -317,6 +322,20 @@ const HANDLERS = {
     else await state.platform.sim.startGame(gameId);
     return { ok: true };
   },
+  'auto:simulateEvent': async (_e, type) => {
+    if (state.platform.kind !== 'sim') throw new AppError('Oyun olayı simülasyonu yalnızca demo modunda kullanılabilir.');
+    if (type === 'start') {
+      const proc = { pid: 9001, name: 'VALORANT-Win64-Shipping.exe' };
+      const game = { id: 'valorant', name: 'Valorant', kind: 'fps' };
+      send('detector:game-start', { game, pid: proc.pid, name: proc.name, startedAt: Date.now() });
+      const session = await state.session.start(game, proc);
+      send('session:state', session);
+      return session;
+    }
+    const session = await state.session.stop('simulated');
+    send('session:state', session);
+    return session;
+  },
   'session:stop': async () => state.session.stop('manual'),
 
   'minecraft:scan': async () => state.minecraft.scan(),
@@ -433,9 +452,16 @@ async function startup() {
   createWindow();
   createTray();
 
+  // A restore point is taken once per user-data folder, right before the app
+  // is able to change system settings; Windows limits these to one per day.
+  const restoreMarker = path.join(userDataDir(), 'restore-point.json');
   try {
-    if (state.platform.kind === 'win' && state.settings.get('general').restorePoint) {
-      await state.platform.createRestorePoint();
+    const needsRestorePoint =
+      state.platform.kind === 'win' && state.settings.get('general').restorePoint && !(await fsx.readJson(restoreMarker));
+    if (needsRestorePoint) {
+      const result = await state.platform.createRestorePoint();
+      if (result && result.ok) await fsx.writeJsonAtomic(restoreMarker, { at: Date.now(), message: result.message });
+      else state.logger.warn(`Geri yükleme noktası oluşturulamadı: ${(result && result.message) || 'bilinmeyen hata'}`);
     }
   } catch (err) {
     state.logger.warn(`Geri yükleme noktası oluşturulamadı: ${err.message}`);

@@ -27,6 +27,22 @@ class SessionManager extends EventEmitter {
     this.snapshotFile = snapshotFile;
     this.active = null;
     this.busy = false;
+    this.chain = Promise.resolve();
+  }
+
+  /**
+   * Serialises start/stop. A game hand-off (the launcher closes while the
+   * match process starts) fires "stop" and "start" back to back; queueing
+   * guarantees the new session is not dropped by a stop that is still
+   * cleaning up.
+   */
+  enqueue(work) {
+    const run = this.chain.then(work, work);
+    this.chain = run.then(
+      () => undefined,
+      () => undefined
+    );
+    return run;
   }
 
   getState() {
@@ -43,7 +59,11 @@ class SessionManager extends EventEmitter {
   }
 
   async start(game, proc) {
-    if (this.active || this.busy) return this.getState();
+    return this.enqueue(() => this.startNow(game, proc));
+  }
+
+  async startNow(game, proc) {
+    if (this.active) return this.getState();
     this.busy = true;
     try {
       const cfg = this.settings.get('auto');
@@ -120,8 +140,11 @@ class SessionManager extends EventEmitter {
   }
 
   async stop(reason = 'game-end') {
+    return this.enqueue(() => this.stopNow(reason));
+  }
+
+  async stopNow(reason = 'game-end') {
     if (!this.active) return this.getState();
-    if (this.busy) return this.getState();
     this.busy = true;
     try {
       const { snapshot, game } = this.active;

@@ -22,6 +22,7 @@ class GameDetector extends EventEmitter {
     this.current = null;
     this.candidates = new Map();
     this.missing = 0;
+    this.changed = false;
     this.javaCache = new Map();
     this.lastError = null;
   }
@@ -30,6 +31,7 @@ class GameDetector extends EventEmitter {
     if (this.running) return;
     this.running = true;
     this.missing = 0;
+    this.changed = false;
     this.candidates.clear();
     this.tick();
     this.timer = setInterval(() => this.tick(), this.intervalMs);
@@ -44,6 +46,11 @@ class GameDetector extends EventEmitter {
 
   getCurrent() {
     return this.current;
+  }
+
+  /** True when the last poll started or ended a game. */
+  hasChanged() {
+    return this.changed;
   }
 
   async tick() {
@@ -84,6 +91,17 @@ class GameDetector extends EventEmitter {
         const id = found.game.id;
         const seen = (this.candidates.get(id) || 0) + 1;
         this.candidates.set(id, seen);
+
+        // A different supported game took over (for example a launcher that
+        // closes when the match starts): end the current session first.
+        if (this.current && this.current.game.id !== id) {
+          const ended = this.current;
+          this.current = null;
+          this.changed = true;
+          if (this.logger) this.logger.info(`Oyun değişti: ${ended.game.name} → ${found.game.name}.`);
+          this.emit('game-stop', ended);
+        }
+
         if (!this.current && seen >= this.confirm) {
           this.candidates.clear();
           this.current = {
@@ -92,6 +110,7 @@ class GameDetector extends EventEmitter {
             name: found.proc.name,
             startedAt: Date.now(),
           };
+          this.changed = true;
           if (this.logger) this.logger.info(`Oyun algılandı: ${found.game.name} (${found.proc.name}, PID ${found.proc.pid}).`);
           this.emit('game-start', this.current);
         }
@@ -102,6 +121,7 @@ class GameDetector extends EventEmitter {
           const ended = this.current;
           this.current = null;
           this.missing = 0;
+          this.changed = true;
           if (this.logger) this.logger.info(`Oyun kapandı: ${ended.game.name}.`);
           this.emit('game-stop', ended);
         }

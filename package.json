@@ -10,9 +10,10 @@
   "scripts": {
     "start": "electron .",
     "dev:sim": "FPSOPT_DEMO=1 electron .",
-    "test": "node --test \"tests/**/*.test.js\"",
+    "test": "node --test \"tests/*.test.js\"",
     "build:win": "electron-builder --win --x64 --publish never",
-    "dev": "electron ."
+    "dev": "electron .",
+    "preview": "node scripts/preview-server.js"
   },
   "devDependencies": {
     "electron": "45.2.1",

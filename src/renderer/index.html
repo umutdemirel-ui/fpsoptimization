@@ -251,8 +251,17 @@
             </div>
 
             <div class="card" style="margin-top: 14px">
-              <div class="card-head"><h2>Etkin oturum</h2><span class="spacer"></span><span class="pill muted" id="live-pill">bekleniyor</span></div>
+              <div class="card-head">
+                <h2>Etkin oturum</h2>
+                <span class="spacer"></span>
+                <div class="btn-row hidden" id="sim-controls">
+                  <button class="btn small ghost" data-sim="start">Oyun başladı gibi davran</button>
+                  <button class="btn small ghost" data-sim="stop">Oyun kapandı</button>
+                </div>
+                <span class="pill muted" id="live-pill">bekleniyor</span>
+              </div>
               <div id="live-session" class="muted small">Şu anda algılanan oyun yok. Oyunu başlattığınızda burada görünecek.</div>
+              <p class="small muted-2 hidden" id="sim-note" style="margin-top: 10px">Simülasyon modu: gerçek oyun olmadan oturum akışını deneyebilirsiniz.</p>
             </div>
           </section>
 

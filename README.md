@@ -10,6 +10,22 @@ Uygulama oyun süreçlerinin belleğine erişmez, kod enjekte etmez, hile/anti-c
 
 değiştirir. Her değişiklikten önce dosyanın yedeği alınır, kayıt defteri değerlerinin önceki hâli saklanır ve tek tıkla geri alınabilir.
 
+## Ekran görüntüleri
+
+| Panel | Sistem optimizasyonu |
+| --- | --- |
+| ![Panel](docs/screenshots/panel.png) | ![Sistem optimizasyonu](docs/screenshots/optimizasyon.png) |
+
+| Otomatik oyun modu | Minecraft |
+| --- | --- |
+| ![Otomatik oyun modu](docs/screenshots/otomatik.png) | ![Minecraft](docs/screenshots/minecraft.png) |
+
+| Valorant | Sistem bilgisi |
+| --- | --- |
+| ![Valorant](docs/screenshots/valorant.png) | ![Sistem bilgisi](docs/screenshots/sistem.png) |
+
+> Görüntüler simülasyon modunda alınmıştır. Hiçbir gerçek sistem ayarı değiştirilmemiştir.
+
 ## Özellikler
 
 ### Otomatik oyun modu
@@ -45,8 +61,14 @@ Geri alınabilir 16 ayar: Oyun Modu, Game DVR kapatma, multimedya zamanlayıcı 
 npm install
 npm start                # Windows'ta gerçek mod
 npm run dev:sim          # simülasyon modu (FPSOPT_DEMO=1)
-npm test                 # 88 birim/entegrasyon/arayüz testi
+npm test                 # 98 birim/entegrasyon/arayüz testi
 npm run build:win        # NSIS kurulum dosyası (dist/)
+```
+
+Tarayıcıda arayüz önizlemesi (Electron gerekmez, simülasyon verisiyle):
+
+```powershell
+npm run preview          # http://localhost:4173
 ```
 
 Yönetici hakları olmadan da çalışır; sistem geneli ayarlar (Game DVR politikası, güç planı, ağ) için arayüzdeki **"Yönetici olarak yeniden başlat"** düğmesini kullanın.
@@ -78,7 +100,8 @@ src/main/
     valorant.js
 src/preload/preload.js    contextBridge (beyaz liste kanallar)
 src/renderer/             index.html + css + js (bağımlılıksız)
-tests/                    node --test (88 test) + jsdom arayüz testleri
+scripts/preview-server.js Tarayıcı önizleme sunucusu (simülasyon verisiyle)
+tests/                    node --test (98 test) + jsdom arayüz testleri
 ```
 
 Güvenlik: `contextIsolation` açık, `nodeIntegration` kapalı, CSP tanımlı, preload yalnızca izin verilen kanalları geçirir, main süreç her isteği doğrular ve hataları kullanıcıya gösterilebilir mesaja çevirir.

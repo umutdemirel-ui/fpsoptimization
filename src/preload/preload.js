@@ -33,6 +33,7 @@ const CHANNELS = new Set([
   'auto:set',
   'auto:startTest',
   'auto:simulate',
+  'auto:simulateEvent',
   'session:stop',
   'minecraft:scan',
   'minecraft:detail',
