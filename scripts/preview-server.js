@@ -14,10 +14,17 @@ const http = require('http');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
+const crypto = require('crypto');
 
 const ROOT = path.join(__dirname, '..');
 const RENDERER = path.join(ROOT, 'src', 'renderer');
 const PORT = Number(process.argv[2] || process.env.PORT || 4173);
+// Loopback by default: /api/invoke can drive the whole service layer, so the
+// server must not be reachable from the network unless it is asked for.
+const HOST = process.env.PREVIEW_HOST || '127.0.0.1';
+// Every request must carry this token. It is written into the served HTML, so
+// the page can call the API but a random host on the LAN cannot.
+const TOKEN = crypto.randomBytes(16).toString('hex');
 
 const { createPlatform } = require(path.join(ROOT, 'src/main/platform'));
 const { Logger } = require(path.join(ROOT, 'src/main/logger'));
@@ -191,6 +198,13 @@ async function main() {
     const url = new URL(req.url, 'http://localhost');
 
     if (req.method === 'POST' && url.pathname === '/api/invoke') {
+      const provided = req.headers['x-fpsopt-preview-token'];
+      if (provided !== TOKEN) {
+        res.statusCode = 403;
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        res.end(JSON.stringify({ __error: 'Yetkisiz istek.' }));
+        return;
+      }
       let body = '';
       req.on('data', (chunk) => {
         body += chunk;
@@ -233,6 +247,7 @@ async function main() {
       // preview needs same-origin requests to reach the local API.
       const previewHtml = html
         .replace("connect-src 'none'", "connect-src 'self'")
+        .replace('</head>', `    <meta name="fpsopt-preview-token" content="${TOKEN}" />\n  </head>`)
         .replace('</body>', '    <script src="/preview.js"></script>\n  </body>');
       res.setHeader('Content-Type', MIME['.html']);
       res.end(previewHtml);
@@ -250,8 +265,11 @@ async function main() {
     fs.createReadStream(target).pipe(res);
   });
 
-  server.listen(PORT, '0.0.0.0', () => {
-    console.log(`Önizleme hazır: http://localhost:${PORT}`);
+  server.listen(PORT, HOST, () => {
+    console.log(`Önizleme hazır: http://localhost:${PORT} (dinlenen adres: ${HOST}:${PORT})`);
+    if (HOST !== '127.0.0.1' && HOST !== 'localhost') {
+      console.log('Uyarı: önizleme ağdan erişilebilir. Yalnızca geliştirme için kullanın.');
+    }
   });
 }
 

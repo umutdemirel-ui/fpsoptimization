@@ -1,23 +1,33 @@
-name: Windows kurulum dosyası
+name: Testler ve Windows kurulum dosyası
 
 on:
   push:
     branches: ['**']
+    tags: ['v*']
     paths:
       - 'src/**'
       - 'scripts/**'
+      - 'tests/**'
       - 'package.json'
       - 'package-lock.json'
       - '.github/workflows/build-windows.yml'
+  pull_request:
   workflow_dispatch:
 
+# Varsayılan olarak yalnızca okuma; yazma izni sadece yayın adımında istenir.
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   test:
-    name: Testler
-    runs-on: ubuntu-latest
+    name: Testler (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # Uygulama Windows'a özel; reg.exe/tasklist/powercfg ayrıştırıcıları ve
+        # yol işlemleri her iki platformda da doğrulanır.
+        os: [ubuntu-latest, windows-latest]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -62,16 +72,66 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+  release:
+    name: Sürüm yayını
+    needs: build
+    # Yalnızca etiket itildiğinde ya da elle çalıştırıldığında yayınlanır.
+    # Her dala yapılan push artık yayınlanmış bir sürümün dosyalarını değiştirmez.
+    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Artifact indir
+        uses: actions/download-artifact@v4
+        with:
+          name: FPS-Optimizer-windows-x64
+          path: dist
+
+      - name: Etiket ile package.json sürümünü karşılaştır
+        id: version
+        shell: bash
+        run: |
+          version=$(node -p "require('./package.json').version")
+          tag="v$version"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if [[ "$GITHUB_REF" == refs/tags/* && "$GITHUB_REF" != "refs/tags/$tag" ]]; then
+            echo "::error::Etiket ($GITHUB_REF) package.json sürümüyle ($tag) uyuşmuyor."
+            exit 1
+          fi
+
       - name: GitHub sürümüne ekle
-        if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/arena/507cea19-fpsoptimization'
-        shell: pwsh
+        shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.version.outputs.tag }}
+          VERSION: ${{ steps.version.outputs.version }}
+          EVENT: ${{ github.event_name }}
         run: |
-          $tag = "v0.1.0"
-          gh release view $tag 2>$null
-          if ($LASTEXITCODE -ne 0) {
-            gh release create $tag --title "FPS Optimizer 0.1.0" --notes "Windows x64 kurulum dosyası. Kurulumdan sonra sistem ayarları için uygulamayı yönetici olarak çalıştırın." --latest
-          }
-          gh release upload $tag (Get-ChildItem dist/*.exe).FullName --clobber
-          gh release upload $tag (Get-ChildItem dist/*.blockmap -ErrorAction SilentlyContinue).FullName --clobber 2>$null
+          set -euo pipefail
+          notes="Windows 10/11 x64 kurulum dosyası.
+
+          **Kurulum**
+          1. \`FPS-Optimizer-${VERSION}-x64.exe\` dosyasını indirip çalıştırın.
+          2. Uygulama imzasız olduğu için SmartScreen uyarısı çıkabilir: Ek bilgi → Yine de çalıştır.
+          3. Kurulum kullanıcı hesabına yapılır, yönetici izni gerekmez.
+          4. Sistem geneli ayarlar için uygulamayı yönetici olarak yeniden başlatın."
+
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" --title "FPS Optimizer $VERSION" --notes "$notes" --latest
+          fi
+
+          # Yayınlanmış bir sürümün dosyaları yalnızca elle tetiklenen bir
+          # çalıştırmada güncellenebilir; etiket itişleri değişmezdir.
+          clobber=""
+          if [[ "$EVENT" == "workflow_dispatch" ]]; then
+            clobber="--clobber"
+          fi
+
+          for file in dist/*.exe dist/*.blockmap; do
+            [ -e "$file" ] || continue
+            gh release upload "$TAG" "$file" $clobber
+          done

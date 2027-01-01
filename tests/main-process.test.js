@@ -56,12 +56,17 @@ function makeElectronStub(userData) {
       this.destroyed = false;
       this.maximized = false;
       this.visible = true;
-      this.webContents = {
+      const webContents = {
+        handlers: {},
         send: (channel, payload) => calls.sent.push({ channel, payload }),
         setWindowOpenHandler: (handler) => {
-          this.openHandler = handler;
+          webContents.openHandler = handler;
+        },
+        on: (event, handler) => {
+          webContents.handlers[event] = handler;
         },
       };
+      this.webContents = webContents;
       calls.windows.push(this);
     }
     loadFile() {
@@ -177,6 +182,11 @@ test('main process boots, registers IPC and opens the window', async (t) => {
   assert.equal(win.loaded, true);
   assert.ok(win.options.webPreferences.contextIsolation);
   assert.equal(win.options.webPreferences.nodeIntegration, false);
+  assert.equal(win.options.webPreferences.sandbox, true, 'the renderer runs sandboxed');
+  assert.ok(
+    win.options.webPreferences.additionalArguments.some((arg) => arg.startsWith('--fpsopt-platform=')),
+    'the preload learns the platform through a command-line switch'
+  );
   assert.ok(win.options.webPreferences.preload.endsWith(path.join('preload', 'preload.js')));
   assert.equal(calls.tray, 1);
   assert.ok(calls.handlers.size >= 40, `handlers registered: ${calls.handlers.size}`);
@@ -311,4 +321,20 @@ test('rebuilding the tray does not leave the old icon behind', async (t) => {
   assert.equal(calls.tray, 2, 'the menu was rebuilt');
   assert.equal(calls.trayDestroyed, 1, 'the previous tray was destroyed first');
   assert.ok(Array.isArray(calls.trayMenu.template), 'the rebuilt tray has a menu');
+});
+
+test('the window cannot navigate away from the packaged page', async (t) => {
+  const { calls, error } = await bootMain(t);
+  assert.equal(error, null);
+  const win = calls.windows[0];
+  const guard = win.webContents.handlers && win.webContents.handlers['will-navigate'];
+  assert.equal(typeof guard, 'function', 'main.js guards will-navigate');
+
+  const external = { preventDefault: () => (external.prevented = true) };
+  guard(external, 'https://evil.example/');
+  assert.equal(external.prevented, true, 'external navigation is blocked');
+
+  const internal = { preventDefault: () => (internal.prevented = true) };
+  guard(internal, 'file:///app/src/renderer/index.html');
+  assert.equal(internal.prevented, true, 'other file URLs are blocked too');
 });

@@ -80,9 +80,18 @@ function on(channel, callback) {
   return () => ipcRenderer.removeListener(channel, listener);
 }
 
+// A sandboxed preload only gets a small polyfill of `process`, so the values
+// the renderer needs are handed over as command-line switches by main.js
+// instead of being read from the environment.
+const ARGV = Array.isArray(process.argv) ? process.argv.map(String) : [];
+const switchValue = (prefix) => {
+  const hit = ARGV.find((arg) => arg.startsWith(prefix));
+  return hit ? hit.slice(prefix.length) : '';
+};
+
 contextBridge.exposeInMainWorld('fps', {
   invoke,
   on,
-  demo: process.env.FPSOPT_DEMO === '1',
-  platform: process.platform,
+  demo: ARGV.includes('--fpsopt-demo'),
+  platform: switchValue('--fpsopt-platform=') || 'unknown',
 });

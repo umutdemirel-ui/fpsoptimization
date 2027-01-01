@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { createPlatform } = require('../src/main/platform');
+const { createPlatform, detectPlatformKind } = require('../src/main/platform');
 const { PLANS } = require('../src/main/platform/win');
 
 /**
@@ -129,4 +129,16 @@ test('non windows hosts fall back to the simulation platform', async () => {
   const p = createPlatform({ kind: 'auto' });
   assert.equal(p.kind, 'sim');
   assert.equal(p.label, 'Simülasyon');
+});
+
+test('demo mode is selectable without shell specific syntax', () => {
+  // `FPSOPT_DEMO=1 electron .` is bash syntax; npm scripts on Windows run
+  // through cmd.exe, so the flag is the portable way to ask for the demo.
+  assert.equal(detectPlatformKind({ platform: 'win32', env: {}, argv: ['electron', '.'] }), 'win');
+  assert.equal(detectPlatformKind({ platform: 'win32', env: {}, argv: ['electron', '.', '--demo'] }), 'sim');
+  assert.equal(detectPlatformKind({ platform: 'win32', env: { FPSOPT_DEMO: '1' }, argv: [] }), 'sim');
+  assert.equal(detectPlatformKind({ platform: 'linux', env: {}, argv: [] }), 'sim');
+  assert.equal(detectPlatformKind({ platform: 'darwin', env: {}, argv: [] }), 'sim');
+  // Unrelated flags must not switch the mode.
+  assert.equal(detectPlatformKind({ platform: 'win32', env: {}, argv: ['electron', '.', '--inspect'] }), 'win');
 });

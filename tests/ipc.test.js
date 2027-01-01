@@ -56,6 +56,9 @@ test('preload whitelists and window hardening are in place', () => {
   const main = MAIN;
   assert.match(main, /contextIsolation: true/);
   assert.match(main, /nodeIntegration: false/);
+  assert.match(main, /sandbox: true/, 'the renderer runs inside the Chromium sandbox');
+  assert.match(main, /will-navigate/, 'top level navigation is blocked');
+  assert.ok(!/process\.env/.test(PRELOAD), 'a sandboxed preload cannot rely on process.env');
   assert.match(main, /preload: path\.join\(__dirname, '\.\.', 'preload', 'preload\.js'\)/);
   assert.match(main, /setWindowOpenHandler/);
   assert.match(main, /requestSingleInstanceLock/);

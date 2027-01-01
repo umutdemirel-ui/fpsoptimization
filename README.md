@@ -26,16 +26,20 @@ Kurulum dosyası GitHub Releases üzerinde hazır:
 
 ### Alternatif: kaynaktan derleme
 
+Adım adım anlatım için **[Nasıl çalıştırılır](#nasıl-çalıştırılır)** bölümüne bakın. Özet:
+
 ```powershell
 git clone https://github.com/umutdemirel-ui/fpsoptimization.git
 cd fpsoptimization
 npm install
-npm run build:win      # dist/FPS-Optimizer-0.1.0-x64.exe
-# veya kurulum dosyası olmadan:
-npm start
+npm start              # uygulamayı açar
+npm run build:win      # dist/FPS-Optimizer-<sürüm>-x64.exe
 ```
 
-Her sürümde GitHub Actions (`.github/workflows/build-windows.yml`) testleri çalıştırır, Windows x64 kurulum dosyasını üretir, artifact olarak yükler ve `v0.1.0` sürümüne ekler.
+CI (`.github/workflows/build-windows.yml`) testleri Ubuntu + Windows üzerinde
+çalıştırır, Windows x64 kurulum dosyasını üretir ve artifact olarak yükler.
+Sürüm yayını yalnızca `v<sürüm>` etiketi itildiğinde yapılır; etiket
+`package.json` sürümüyle eşleşmezse iş başarısız olur.
 
 ## Ekran görüntüleri
 
@@ -82,27 +86,99 @@ Geri alınabilir 16 ayar: Oyun Modu, Game DVR kapatma, multimedya zamanlayıcı 
 - Sistem bilgisi (CPU/GPU/RAM/disk/ekran/güç planı), Java tespiti, geri yükleme noktası, temp temizliği (yalnızca 24 saatten eski dosyalar), DNS flush.
 - Türkçe arayüz, koyu tema, işlem günlüğü, sistem tepsisi, yönetici olarak yeniden başlatma.
 
-## Kurulum ve çalıştırma
+## Nasıl çalıştırılır
+
+### Gereksinimler
+
+| Gereksinim | Not |
+| --- | --- |
+| Node.js 20+ | 22 LTS önerilir (`node --version`) |
+| npm | Node ile birlikte gelir |
+| Windows 10/11 x64 | Gerçek mod için. Linux/macOS'ta uygulama otomatik olarak simülasyon modunda açılır |
+
+### 1. Hazır kurulum dosyası (en kolay)
+
+[Releases](https://github.com/umutdemirel-ui/fpsoptimization/releases/latest) sayfasından
+`FPS-Optimizer-0.1.0-x64.exe` dosyasını indirip çalıştırın → **Ek bilgi → Yine de çalıştır**
+(imzasız olduğu için SmartScreen uyarır). Kurulum kullanıcı hesabına yapılır.
+
+### 2. Kaynaktan çalıştırma
 
 ```powershell
-npm install
-npm start                # Windows'ta gerçek mod
-npm run dev:sim          # simülasyon modu (FPSOPT_DEMO=1)
-npm test                 # 141 birim/entegrasyon/arayüz testi
-npm run build:win        # NSIS kurulum dosyası (dist/)
+git clone https://github.com/umutdemirel-ui/fpsoptimization.git
+cd fpsoptimization
+npm install          # bağımlılıklar (Electron, electron-builder, jsdom)
+npm start            # uygulamayı normal modda açar
 ```
 
-Tarayıcıda arayüz önizlemesi (Electron gerekmez, simülasyon verisiyle):
+İlk açılışta uygulama kullanıcı verisi klasörünü (`%APPDATA%\FPS Optimizer`)
+oluşturur, günlük dosyasını açar ve (ayarlarda açıksa) bir sistem geri yükleme
+noktası ister.
+
+### 3. Hiçbir ayara dokunmadan denemek (simülasyon)
 
 ```powershell
-npm run preview          # http://localhost:4173
+npm run dev:sim      # aynı şey: electron . --demo
 ```
 
-Yönetici hakları olmadan da çalışır; sistem geneli ayarlar (Game DVR politikası, güç planı, ağ) için arayüzdeki **"Yönetici olarak yeniden başlat"** düğmesini kullanın.
+Simülasyon modunda sahte bir Windows bilgisayarı (kayıt defteri, güç planları,
+süreçler, 5 Minecraft profili, Valorant kurulumu) kullanıcı verisi klasöründe
+kurulur; **hiçbir gerçek ayar değişmez**. Arayüzü ve "Otomatik oyun modu"
+senaryolarını denemek için bu modu kullanın. Linux/macOS'ta `npm start` de
+otomatik olarak bu moda düşer.
 
-### Simülasyon modu
+Simülasyonda bir oyun oturumunu elle tetiklemek için: **Otomatik oyun modu**
+sayfası → *Simülasyon* düğmeleri (oyun başlat / bitir).
 
-`FPSOPT_DEMO=1` (veya Windows dışı bir işletim sistemi) uygulamayı **hiçbir gerçek ayara dokunmadan** çalıştırır: sahte bir Windows bilgisayarı (kayıt defteri, güç planları, süreçler, 5 Minecraft profili, Valorant kurulumu) kullanıcı verisi klasöründe oluşturulur. Arayüzü denemek ve testleri çalıştırmak için idealdir.
+### 4. Tarayıcıda arayüz önizlemesi (Electron gerekmez)
+
+```powershell
+npm run preview      # http://127.0.0.1:4173
+```
+
+Elektron'u açmadan, gerçek arayüzü simülasyon verisiyle gösterir. Sunucu
+varsayılan olarak yalnızca `127.0.0.1` üzerinde dinler ve `/api/invoke` çağrıları
+sayfaya gömülen rastgele bir token ile korunur.
+
+```powershell
+# Aynı ağdaki başka bir cihazdan bakmak için (yalnızca geliştirme):
+$env:PREVIEW_HOST="0.0.0.0"; npm run preview
+```
+
+### 5. Testler ve kurulum dosyası
+
+```powershell
+npm test             # 143 birim/entegrasyon/arayüz testi (node --test)
+npm run build:win    # NSIS kurulum dosyası: dist/FPS-Optimizer-<sürüm>-x64.exe
+```
+
+`npm test` Windows'a özel ayrıştırıcıları (reg.exe, tasklist, powercfg) kayıtlı
+çıktı örnekleriyle sınar, bu yüzden Windows dışında da çalışır.
+
+### Yönetici hakları
+
+Uygulama yönetici olmadan da açılır. `HKLM` ayarları, güç planı ve ağ ayarları
+için arayüzdeki **Ayarlar → Yönetici olarak yeniden başlat** düğmesini kullanın
+(Windows bir UAC onayı gösterir).
+
+### Sorun giderme
+
+| Belirti | Çözüm |
+| --- | --- |
+| "Köprü bulunamadı" ekranı | Sayfa Electron dışında açılmış. `npm start` ile açın; tarayıcı için `npm run preview` kullanın |
+| SmartScreen "Windows korumalı bilgisayarınız" | **Ek bilgi → Yine de çalıştır**. Sürüm dosyası imzasızdır |
+| "Bu ayar yönetici hakları gerektirir" | Uygulamayı yönetici olarak yeniden başlatın (Ayarlar sayfası) |
+| Bir ayar uygulanmıyor | **Günlük** sayfasına ve `%APPDATA%\FPS Optimizer\logs\fps-optimizer.log` dosyasına bakın (**Ayarlar → Günlük klasörünü aç**) |
+| Oyun açıkken ayar değişmiyor | Tasarım gereği: Minecraft/Valorant açıkken dosya düzenlemesi reddedilir, önce oyunu kapatın |
+| Her şeyi geri almak istiyorum | **Sistem optimizasyonu → Tümünü geri al** (jurnal) ve Minecraft/Valorant sayfalarındaki **Yedekler** |
+
+### Geliştirici notları
+
+- Mimari ve dosya haritası aşağıda.
+- Katkı için: `npm test` yeşil olmalı; CI her dala yapılan push ve PR'da testleri
+  Ubuntu + Windows üzerinde çalıştırır.
+- Sürüm yayını yalnızca `v<sürüm>` etiketi itildiğinde yapılır ve etiket
+  `package.json` sürümüyle eşleşmek zorundadır.
 
 ## Mimari
 
@@ -128,11 +204,11 @@ src/main/
 src/preload/preload.js    contextBridge (beyaz liste kanallar)
 src/renderer/             index.html + css + js (bağımlılıksız)
 scripts/preview-server.js Tarayıcı önizleme sunucusu (simülasyon verisiyle)
-tests/                    node --test (141 test): birim, entegrasyon, IPC sözleşmesi,
+tests/                    node --test (143 test): birim, entegrasyon, IPC sözleşmesi,
                           launcher formatları, ana süreç ve jsdom arayüz testleri
 ```
 
-Güvenlik: `contextIsolation` açık, `nodeIntegration` kapalı, CSP tanımlı, preload yalnızca izin verilen kanalları geçirir, main süreç her isteği doğrular ve hataları kullanıcıya gösterilebilir mesaja çevirir.
+Güvenlik: `contextIsolation` açık, `nodeIntegration` kapalı, `sandbox` AÇIK (renderer Chromium kum havuzunda), CSP tanımlı, `will-navigate` engelli, preload yalnızca izin verilen kanalları geçirir, main süreç her isteği doğrular ve hataları kullanıcıya gösterilebilir mesaja çevirir. Ayrıntılar: [SECURITY.md](SECURITY.md).
 
 ## Sınırlar
 
@@ -144,4 +220,6 @@ Güvenlik: `contextIsolation` açık, `nodeIntegration` kapalı, CSP tanımlı, 
 
 ## Lisans
 
-MIT
+MIT — bkz. [LICENSE](LICENSE).
+
+Güvenlik açığı bildirimi için [SECURITY.md](SECURITY.md).

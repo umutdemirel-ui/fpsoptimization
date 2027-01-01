@@ -9,11 +9,17 @@
 (function () {
   const listeners = new Map();
 
+  /** Token injected into the served HTML; the preview API rejects requests without it. */
+  function previewToken() {
+    const meta = document.querySelector('meta[name="fpsopt-preview-token"]');
+    return meta ? meta.getAttribute('content') || '' : '';
+  }
+
   async function invoke(channel, payload) {
     try {
       const res = await fetch('/api/invoke', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'X-FPSOPT-Preview-Token': previewToken() },
         body: JSON.stringify({ channel, payload }),
       });
       if (!res.ok) return { __error: `Sunucu hatası: HTTP ${res.status}` };

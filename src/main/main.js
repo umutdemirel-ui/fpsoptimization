@@ -1,8 +1,9 @@
 'use strict';
 
 const path = require('path');
+const { pathToFileURL } = require('url');
 const { app, BrowserWindow, Tray, Menu, ipcMain, nativeImage, shell, dialog } = require('electron');
-const { createPlatform } = require('./platform');
+const { createPlatform, detectPlatformKind } = require('./platform');
 const { Logger } = require('./logger');
 const { Settings } = require('./settings');
 const { Journal } = require('./journal');
@@ -21,9 +22,10 @@ const fsx = require('./util/fsx');
 const ICON = path.join(__dirname, '..', 'renderer', 'img', 'icon.png');
 
 // The demo mode uses the sandboxed simulation platform so the app can be
-// explored without changing real Windows settings.
-const FORCE_SIM = process.env.FPSOPT_DEMO === '1';
-const platformKind = FORCE_SIM || process.platform !== 'win32' ? 'sim' : 'win';
+// explored without changing real Windows settings. See detectPlatformKind:
+// `--demo` on the command line, `FPSOPT_DEMO=1` in the environment, or any
+// non-Windows host all select it.
+const platformKind = detectPlatformKind();
 
 let mainWindow = null;
 let tray = null;
@@ -116,12 +118,21 @@ function createWindow() {
       preload: path.join(__dirname, '..', 'preload', 'preload.js'),
       contextIsolation: true,
       nodeIntegration: false,
-      sandbox: false,
+      // The renderer only talks through the preload bridge, so it can run
+      // inside Chromium's sandbox: a renderer compromise (a malicious image,
+      // an engine bug) no longer has the app's full privileges.
+      sandbox: true,
       spellcheck: false,
+      additionalArguments: [
+        `--fpsopt-platform=${process.platform}`,
+        ...(platformKind === 'sim' ? ['--fpsopt-demo'] : []),
+      ],
     },
   });
 
-  mainWindow.loadFile(path.join(__dirname, '..', 'renderer', 'index.html'));
+  const indexFile = path.join(__dirname, '..', 'renderer', 'index.html');
+  const indexUrl = pathToFileURL(indexFile).href;
+  mainWindow.loadFile(indexFile);
   mainWindow.once('ready-to-show', () => mainWindow.show());
   mainWindow.on('close', (event) => {
     const minimize = state.settings && state.settings.get('general').minimizeToTray;
@@ -137,6 +148,13 @@ function createWindow() {
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
     if (/^https?:/i.test(url)) shell.openExternal(url);
     return { action: 'deny' };
+  });
+
+  // The app is a single page: nothing should ever navigate the window away from
+  // the packaged index.html (dropped link, future renderer bug). CSP does not
+  // stop top level navigation, so it is blocked here.
+  mainWindow.webContents.on('will-navigate', (event, url) => {
+    if (url !== indexUrl) event.preventDefault();
   });
 }
 

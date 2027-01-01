@@ -3,13 +3,21 @@
   "productName": "FPS Optimizer",
   "version": "0.1.0",
   "description": "Minecraft ve FPS oyunları için otomatik performans optimizasyonu (Windows masaüstü uygulaması)",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/umutdemirel-ui/fpsoptimization.git"
+  },
+  "bugs": {
+    "url": "https://github.com/umutdemirel-ui/fpsoptimization/issues"
+  },
+  "homepage": "https://github.com/umutdemirel-ui/fpsoptimization#readme",
   "main": "src/main/main.js",
   "private": true,
   "license": "MIT",
   "author": "umutdemirel-ui",
   "scripts": {
     "start": "electron .",
-    "dev:sim": "FPSOPT_DEMO=1 electron .",
+    "dev:sim": "electron . --demo",
     "test": "node --test \"tests/*.test.js\"",
     "build:win": "electron-builder --win --x64 --publish never",
     "dev": "electron .",
