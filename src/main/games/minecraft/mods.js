@@ -270,30 +270,68 @@ function safeFileName(name) {
   return cleaned;
 }
 
+/** Yields the response body in chunks, whichever shape the fetch implementation uses. */
+async function* bodyChunks(res) {
+  const body = res.body;
+  if (body && typeof body.getReader === 'function') {
+    const reader = body.getReader();
+    try {
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) return;
+        yield Buffer.from(value);
+      }
+    } finally {
+      if (typeof reader.releaseLock === 'function') reader.releaseLock();
+    }
+  } else if (body && typeof body[Symbol.asyncIterator] === 'function') {
+    for await (const chunk of body) yield Buffer.from(chunk);
+  } else if (typeof res.arrayBuffer === 'function') {
+    yield Buffer.from(await res.arrayBuffer());
+  }
+}
+
 async function downloadFile(file, destPath, { fetchImpl = fetch, timeoutMs = 120000 } = {}) {
   const res = await fetchImpl(file.url, {
     headers: { 'User-Agent': USER_AGENT },
     signal: abortSignal(timeoutMs),
   });
   if (!res.ok) throw new Error(`İndirme başarısız: HTTP ${res.status}`);
-  // Reject an oversized file from its declared length before reading the body,
-  // otherwise the "64 MB limit" would only be checked after buffering it all.
+  // Reject an oversized file from its declared length before reading the body.
   const declared = Number(res.headers && typeof res.headers.get === 'function' ? res.headers.get('content-length') : NaN);
   if (Number.isFinite(declared) && declared > MAX_FILE_BYTES) {
     throw new Error('Dosya boyutu izin verilen sınırı aşıyor.');
   }
-  const buffer = Buffer.from(await res.arrayBuffer());
-  if (buffer.length > MAX_FILE_BYTES) throw new Error('Dosya boyutu izin verilen sınırı aşıyor.');
-  if (file.hashes && file.hashes.sha512) {
-    const digest = crypto.createHash('sha512').update(buffer).digest('hex');
-    if (digest !== file.hashes.sha512) {
-      throw new Error('Dosya bütünlük doğrulaması başarısız (SHA-512 uyuşmadı).');
-    }
-  }
+
+  // Stream into `<dest>.part` instead of buffering the whole jar: the size cap
+  // is enforced while downloading (a server can understate content-length) and
+  // a 64 MB mod never sits in the main process heap.
   const tmp = `${destPath}.part`;
-  await fsp.writeFile(tmp, buffer);
+  const hasher = file.hashes && file.hashes.sha512 ? crypto.createHash('sha512') : null;
+  let received = 0;
+  const handle = await fsp.open(tmp, 'w');
+  try {
+    for await (const chunk of bodyChunks(res)) {
+      received += chunk.length;
+      if (received > MAX_FILE_BYTES) throw new Error('Dosya boyutu izin verilen sınırı aşıyor.');
+      if (hasher) hasher.update(chunk);
+      await handle.write(chunk);
+    }
+    await handle.sync();
+  } catch (err) {
+    await handle.close().catch(() => {});
+    await fsp.unlink(tmp).catch(() => {});
+    throw err;
+  }
+  await handle.close();
+
+  if (hasher && hasher.digest('hex') !== file.hashes.sha512) {
+    await fsp.unlink(tmp).catch(() => {});
+    throw new Error('Dosya bütünlük doğrulaması başarısız (SHA-512 uyuşmadı).');
+  }
+
   await fsp.rename(tmp, destPath);
-  return buffer.length;
+  return received;
 }
 
 /**

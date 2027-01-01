@@ -85,7 +85,16 @@ async function writeTextAtomic(p, text, encoding = 'utf8') {
   await fsp.mkdir(dir, { recursive: true });
   const tmp = path.join(dir, `.${path.basename(p)}.tmp-${process.pid}-${++tmpCounter}`);
   const data = encodeText(text, encoding);
-  await fsp.writeFile(tmp, data);
+  // Write, flush to disk, then rename. Without the flush a power cut right
+  // after the rename can leave a zero length file where the previous settings
+  // (or the crash-recovery journal) used to be.
+  const handle = await fsp.open(tmp, 'w');
+  try {
+    await handle.writeFile(data);
+    await handle.sync();
+  } finally {
+    await handle.close();
+  }
   try {
     await fsp.rename(tmp, p);
   } catch (err) {

@@ -148,9 +148,15 @@ $env:PREVIEW_HOST="0.0.0.0"; npm run preview
 ### 5. Testler ve kurulum dosyası
 
 ```powershell
-npm test             # 143 birim/entegrasyon/arayüz testi (node --test)
+npm test             # 146 birim/entegrasyon/arayüz testi (node --test)
+npm run lint         # tüm kaynak dosyalarda sözdizimi denetimi (bağımlılıksız)
 npm run build:win    # NSIS kurulum dosyası: dist/FPS-Optimizer-<sürüm>-x64.exe
 ```
+
+`npm run lint`, `src/`, `scripts/` ve `tests/` altındaki her `.js` dosyasını
+`node --check` ile denetler. Ek bağımlılık gerektirmez; `npm test` yalnızca
+testlerin içe aktardığı dosyaları yüklediği için bu adım eksik kalan dosyaları
+da yakalar.
 
 `npm test` Windows'a özel ayrıştırıcıları (reg.exe, tasklist, powercfg) kayıtlı
 çıktı örnekleriyle sınar, bu yüzden Windows dışında da çalışır.
@@ -204,7 +210,7 @@ src/main/
 src/preload/preload.js    contextBridge (beyaz liste kanallar)
 src/renderer/             index.html + css + js (bağımlılıksız)
 scripts/preview-server.js Tarayıcı önizleme sunucusu (simülasyon verisiyle)
-tests/                    node --test (143 test): birim, entegrasyon, IPC sözleşmesi,
+tests/                    node --test (146 test): birim, entegrasyon, IPC sözleşmesi,
                           launcher formatları, ana süreç ve jsdom arayüz testleri
 ```
 

@@ -21,7 +21,8 @@
     "test": "node --test \"tests/*.test.js\"",
     "build:win": "electron-builder --win --x64 --publish never",
     "dev": "electron .",
-    "preview": "node scripts/preview-server.js"
+    "preview": "node scripts/preview-server.js",
+    "lint": "node scripts/check-syntax.js"
   },
   "devDependencies": {
     "electron": "45.2.1",

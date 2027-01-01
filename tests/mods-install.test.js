@@ -200,3 +200,62 @@ test('file names are sanitised before they touch the disk', () => {
   assert.equal(mods.safeFileName('mod').endsWith('.jar'), true);
   assert.ok(!mods.safeFileName('a/b/c/d.jar').includes('/'));
 });
+
+/** Response whose body is a real stream, the way undici returns a download. */
+function streamResponse(chunks, { declared = null } = {}) {
+  return {
+    ok: true,
+    status: 200,
+    headers: { get: (name) => (String(name).toLowerCase() === 'content-length' ? declared : null) },
+    body: new ReadableStream({
+      start(controller) {
+        for (const chunk of chunks) controller.enqueue(new Uint8Array(chunk));
+        controller.close();
+      },
+    }),
+  };
+}
+
+test('streams the download and hashes it chunk by chunk', async (t) => {
+  const dir = await tmpdir(t);
+  const parts = [Buffer.from('chunk-one-'), Buffer.from('chunk-two-'), Buffer.from('chunk-three')];
+  const body = Buffer.concat(parts);
+  const sha = crypto.createHash('sha512').update(body).digest('hex');
+  const fetchImpl = makeFetch([
+    ['/version?', () => versionFor('sodium.jar', { sha512: sha })],
+    ['https://cdn.modrinth.com', () => streamResponse(parts)],
+  ]);
+  const results = await mods.installMods(
+    { modsDir: dir, gameVersion: '1.21.1', loader: 'fabric', slugs: ['sodium'] },
+    { fetchImpl, logger: null }
+  );
+  assert.equal(results[0].status, 'installed');
+  assert.equal((await fsp.readFile(path.join(dir, results[0].fileName))).toString(), body.toString());
+  assert.deepEqual(await fsp.readdir(dir), [results[0].fileName], 'the .part file is renamed, not left behind');
+});
+
+test('stops a streamed download that lies about its size', async (t) => {
+  const dir = await tmpdir(t);
+  const megabyte = Buffer.alloc(1024 * 1024, 7);
+  let produced = 0;
+  // Endless body without a content-length header: the cap must trip mid-stream
+  // instead of trusting the (missing) declaration and buffering everything.
+  const endless = new ReadableStream({
+    pull(controller) {
+      produced += 1;
+      controller.enqueue(new Uint8Array(megabyte));
+    },
+  });
+  const fetchImpl = makeFetch([
+    ['/version?', () => versionFor('sodium.jar')],
+    ['https://cdn.modrinth.com', () => ({ ok: true, status: 200, headers: { get: () => null }, body: endless })],
+  ]);
+  const results = await mods.installMods(
+    { modsDir: dir, gameVersion: '1.21.1', loader: 'fabric', slugs: ['sodium'] },
+    { fetchImpl, logger: null }
+  );
+  assert.equal(results[0].status, 'error');
+  assert.match(results[0].message, /boyutu/);
+  assert.ok(produced <= 66, `only ~64 MB is consumed (produced ${produced} MB)`);
+  assert.deepEqual(await fsp.readdir(dir), [], 'the partial file is removed');
+});

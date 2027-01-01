@@ -96,9 +96,17 @@ class Settings {
     if (!this.data) await this.load();
   }
 
+  /**
+   * Returns a copy of the requested group.
+   *
+   * Callers used to receive the live object, so `settings.get('auto').x = 1`
+   * silently changed the in-memory settings without ever writing the file -
+   * the change looked applied until the next launch. A copy makes accidental
+   * mutation harmless; persist changes with `set()`.
+   */
   get(key) {
-    if (!this.data) return { ...DEFAULTS[key] };
-    return this.data[key];
+    const source = this.data ? this.data[key] : DEFAULTS[key];
+    return source ? JSON.parse(JSON.stringify(source)) : source;
   }
 
   getAll() {

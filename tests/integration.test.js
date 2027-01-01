@@ -390,3 +390,31 @@ test('custom games are added to the detection catalog', async (t) => {
   assert.ok(custom);
   assert.deepEqual(custom.processes, ['testgame.exe']);
 });
+
+test('settings.get() hands out a copy, not the live object', async (t) => {
+  const root = await fsp.mkdtemp(path.join(os.tmpdir(), 'fpsopt-settings-'));
+  t.after(() => fsp.rm(root, { recursive: true, force: true }));
+  const file = path.join(root, 'settings.json');
+  const settings = new Settings({ file, logger: null });
+  await settings.ensure();
+
+  const before = settings.get('auto');
+  const auto = settings.get('auto');
+  auto.enabled = !before.enabled;
+  auto.customGames.push({ id: 'mutated', name: 'Mutated' });
+  auto.pollMs = 1;
+
+  // The in-memory settings must not have changed: an accidental mutation used
+  // to look applied for the rest of the session but was never persisted.
+  assert.equal(settings.get('auto').enabled, before.enabled);
+  assert.equal(settings.get('auto').customGames.some((g) => g.id === 'mutated'), false);
+  assert.notEqual(settings.get('auto').pollMs, 1);
+
+  // Mutating the copy and persisting it explicitly still works.
+  const next = settings.get('general');
+  next.keepAwake = !next.keepAwake;
+  await settings.set('general', next);
+  const reloaded = new Settings({ file, logger: null });
+  await reloaded.ensure();
+  assert.equal(reloaded.get('general').keepAwake, next.keepAwake);
+});
