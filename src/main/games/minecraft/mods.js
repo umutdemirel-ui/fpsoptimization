@@ -276,6 +276,12 @@ async function downloadFile(file, destPath, { fetchImpl = fetch, timeoutMs = 120
     signal: abortSignal(timeoutMs),
   });
   if (!res.ok) throw new Error(`İndirme başarısız: HTTP ${res.status}`);
+  // Reject an oversized file from its declared length before reading the body,
+  // otherwise the "64 MB limit" would only be checked after buffering it all.
+  const declared = Number(res.headers && typeof res.headers.get === 'function' ? res.headers.get('content-length') : NaN);
+  if (Number.isFinite(declared) && declared > MAX_FILE_BYTES) {
+    throw new Error('Dosya boyutu izin verilen sınırı aşıyor.');
+  }
   const buffer = Buffer.from(await res.arrayBuffer());
   if (buffer.length > MAX_FILE_BYTES) throw new Error('Dosya boyutu izin verilen sınırı aşıyor.');
   if (file.hashes && file.hashes.sha512) {

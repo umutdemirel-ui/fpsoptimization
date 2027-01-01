@@ -248,9 +248,10 @@ const TWEAKS = [
     id: 'sys.tempClean',
     category: 'sistem',
     title: 'Geçici dosyaları temizle',
-    description: 'Kullanıcı temp klasöründeki dosyaları siler. Başka programların kullandığı dosyalar atlanır.',
+    description:
+      'Temp klasöründeki 24 saatten eski dosyaları siler. Yeni dosyalar, başka programların kullandığı dosyalar ve uygulamanın kendi klasörleri korunur. Bu işlem geri alınamaz.',
     effect: 'Bakım',
-    risk: 'low',
+    risk: 'medium',
     admin: false,
     recommended: false,
     kind: 'action',

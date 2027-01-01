@@ -17,7 +17,7 @@ const path = require('node:path');
 const MAIN = path.join(__dirname, '..', 'src', 'main', 'main.js');
 
 function makeElectronStub(userData) {
-  const calls = { handlers: new Map(), windows: [], tray: 0, sent: [], quit: 0, loginItem: null };
+  const calls = { handlers: new Map(), windows: [], tray: 0, trayDestroyed: 0, trayMenu: null, sent: [], quit: 0, loginItem: null };
   const listeners = new Map();
 
   const app = {
@@ -28,7 +28,15 @@ function makeElectronStub(userData) {
     requestSingleInstanceLock: () => true,
     whenReady: () => Promise.resolve(),
     quit: () => {
+      // Electron fires 'before-quit' before quitting; do the same so the
+      // shutdown path is exercised the way a real quit triggers it.
       calls.quit++;
+      const handler = listeners.get('before-quit');
+      if (handler) {
+        let prevented = false;
+        handler({ preventDefault: () => (prevented = true) });
+        calls.quitPrevented = prevented;
+      }
     },
     exit: () => {
       calls.quit++;
@@ -111,7 +119,12 @@ function makeElectronStub(userData) {
         calls.tray++;
       }
       setToolTip() {}
-      setContextMenu() {}
+      setContextMenu(menu) {
+        calls.trayMenu = menu;
+      }
+      destroy() {
+        calls.trayDestroyed++;
+      }
       on() {}
     },
     Menu: { buildFromTemplate: (template) => ({ template }) },
@@ -260,4 +273,42 @@ test('closing the window hides it when tray mode is on', async (t) => {
   await invoke('settings:set', { key: 'general', patch: { minimizeToTray: false } });
   win.close();
   assert.equal(win.destroyed, true, 'with tray mode off the window really closes');
+});
+
+test('quitting from the tray restores an active session before the process exits', async (t) => {
+  const { calls, error } = await bootMain(t);
+  assert.equal(error, null);
+  const invoke = (channel, payload) => calls.handlers.get(channel)({ sender: null }, payload);
+
+  await invoke('auto:set', { enabled: true });
+  const start = await invoke('auto:simulateEvent', 'start');
+  assert.equal(start.active, true);
+
+  // Same path the user takes: the tray item, which must not skip the cleanup.
+  const quitItem = calls.trayMenu.template.find((item) => item.label === 'Çıkış');
+  assert.ok(quitItem, 'the tray exposes a quit item');
+  quitItem.click();
+
+  assert.equal(calls.quitPrevented, true, 'the quit is postponed until the cleanup finished');
+
+  let dashboard = null;
+  for (let i = 0; i < 100; i++) {
+    dashboard = await invoke('dashboard:data');
+    if (!dashboard.session.active) break;
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+  assert.equal(dashboard.session.active, false, 'the game session was rolled back');
+  assert.ok(calls.quit >= 1, 'the process exits after the cleanup');
+});
+
+test('rebuilding the tray does not leave the old icon behind', async (t) => {
+  const { calls, error } = await bootMain(t);
+  assert.equal(error, null);
+  const invoke = (channel, payload) => calls.handlers.get(channel)({ sender: null }, payload);
+  assert.equal(calls.tray, 1);
+
+  await invoke('auto:set', { enabled: true });
+  assert.equal(calls.tray, 2, 'the menu was rebuilt');
+  assert.equal(calls.trayDestroyed, 1, 'the previous tray was destroyed first');
+  assert.ok(Array.isArray(calls.trayMenu.template), 'the rebuilt tray has a menu');
 });

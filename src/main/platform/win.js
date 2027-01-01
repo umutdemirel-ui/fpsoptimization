@@ -102,18 +102,42 @@ function parseCsvLine(line) {
   return out;
 }
 
+/**
+ * Parses the output of `reg.exe query <key> /v <name>`.
+ *
+ * Columns are separated by at least four spaces, which is what reg.exe emits.
+ * The trailing value group is optional so that an empty REG_SZ value (the line
+ * ends after the type) is still recognised instead of looking like "missing".
+ */
+function parseRegQueryOutput(stdout, name) {
+  const wanted = String(name).toLowerCase();
+  for (const line of String(stdout || '').split(/\r?\n/)) {
+    const m = /^\s{2,}(.+?)\s{4,}(REG_[A-Z_]+)(?:\s{4,}(.*))?$/.exec(line);
+    if (!m) continue;
+    if (m[1].replace(/\\$/, '').toLowerCase() !== wanted) continue;
+    return { exists: true, type: m[2], value: (m[3] || '').trim() };
+  }
+  return { exists: false };
+}
+
+/**
+ * Parses `powercfg /query <scheme> <subgroup> <setting>`.
+ *
+ * powercfg output is localised, so the labels cannot be matched: the two
+ * "Current ... Power Setting Index" values are the only 0x-prefixed numbers in
+ * the output and always appear as AC first, DC second.
+ */
+function parseUsbSuspendOutput(stdout) {
+  const hex = [...String(stdout || '').matchAll(/0x([0-9a-fA-F]{8})/g)].map((m) => parseInt(m[1], 16));
+  if (hex.length < 2) return null;
+  return { ac: hex[0], dc: hex[1] };
+}
+
 const reg = {
   async read(hive, key, name) {
     const r = await run('reg.exe', ['query', fullKey(hive, key), '/v', name]);
     if (r.code !== 0) return { exists: false };
-    const wanted = String(name).toLowerCase();
-    for (const line of r.stdout.split(/\r?\n/)) {
-      const m = /^\s{2,}(.+?)\s{4,}(REG_[A-Z_]+)\s{4,}(.*)$/.exec(line);
-      if (!m) continue;
-      if (m[1].replace(/\\$/, '').toLowerCase() !== wanted) continue;
-      return { exists: true, type: m[2], value: m[3].trim() };
-    }
-    return { exists: false };
+    return parseRegQueryOutput(r.stdout, name);
   },
 
   async write(hive, key, name, type, value) {
@@ -198,9 +222,9 @@ const power = {
   async getUsbSuspend(scheme) {
     const r = await run('powercfg.exe', ['/query', scheme, USB_SUBGROUP, USB_SUSPEND_SETTING]);
     if (r.code !== 0) throw new Error('USB askıya alma ayarı okunamadı.');
-    const hex = [...r.stdout.matchAll(/0x([0-9a-fA-F]{8})/g)].map((m) => parseInt(m[1], 16));
-    if (hex.length < 2) throw new Error('USB askıya alma değerleri çözümlenemedi.');
-    return { ac: hex[0], dc: hex[1] };
+    const parsed = parseUsbSuspendOutput(r.stdout);
+    if (!parsed) throw new Error('USB askıya alma değerleri çözümlenemedi.');
+    return parsed;
   },
 
   async setUsbSuspend(scheme, ac, dc) {
@@ -321,6 +345,51 @@ $obj = [ordered]@{
 $obj | ConvertTo-Json -Depth 5 -Compress
 `;
 
+/** Only entries older than this are deleted: younger files are usually live. */
+const TEMP_MIN_AGE_MS = 24 * 60 * 60 * 1000;
+/** Name prefixes that must never be removed by the temp cleaner. */
+const TEMP_KEEP = ['fps-optimizer', 'fpsoptimizer'];
+
+/**
+ * Removes stale entries from a temporary folder.
+ *
+ * Deleting the whole folder is destructive: a temp file written a minute ago
+ * normally belongs to a running installer or to another application that is
+ * still using it. Only entries older than `minAgeMs` are removed, the app's own
+ * folders are always kept, symlinks are never followed, and anything that
+ * cannot be removed is skipped and reported.
+ */
+async function cleanTempIn(dir, { minAgeMs = TEMP_MIN_AGE_MS, keep = TEMP_KEEP, now = Date.now() } = {}) {
+  const prefixes = keep.map((name) => String(name).toLowerCase());
+  const isKept = (name) => prefixes.some((prefix) => name.startsWith(prefix));
+  let freedBytes = 0;
+  let removed = 0;
+  let skipped = 0;
+  for (const entry of await fsx.listDir(dir)) {
+    const name = String(entry.name);
+    if (isKept(name.toLowerCase()) || entry.isSymbolicLink()) {
+      skipped++;
+      continue;
+    }
+    const full = path.join(dir, name);
+    const stat = await fsx.statSafe(full);
+    if (!stat || now - stat.mtimeMs < minAgeMs) {
+      skipped++;
+      continue;
+    }
+    const size = await dirSize(full);
+    try {
+      await fsp.rm(full, { recursive: true, force: true });
+      freedBytes += size;
+      removed++;
+    } catch {
+      /* in use by another program */
+      skipped++;
+    }
+  }
+  return { freedBytes, removed, skipped, path: dir, minAgeMs };
+}
+
 const DISPLAY_CLASS_KEY = 'SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}';
 
 function parseQword(value) {
@@ -413,6 +482,9 @@ async function dirSize(target, budget = { count: 0 }) {
 
 function create({ logger } = {}) {
   let sysInfoCache = null;
+  // Elevation cannot change while the process runs, so the answer is cached:
+  // `isAdmin` is consulted by every admin tweak and by the dashboard poll.
+  let adminCache = null;
 
   async function getSysInfo() {
     if (sysInfoCache && Date.now() - sysInfoCache.at < 30000) return sysInfoCache.value;
@@ -505,8 +577,21 @@ function create({ logger } = {}) {
     findJava,
 
     async isAdmin() {
-      const r = await run('net.exe', ['session'], { timeout: 8000 });
-      return r.code === 0;
+      if (adminCache !== null) return adminCache;
+      const session = await run('net.exe', ['session'], { timeout: 8000 });
+      if (session.code === 0) {
+        adminCache = true;
+        return true;
+      }
+      // `net session` also fails when the "Server" service is stopped - a very
+      // common tweak on gaming PCs - so confirm with a token check before
+      // telling an elevated user that they are not an administrator.
+      const check = await ps(
+        '([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)',
+        { timeout: 15000 }
+      );
+      adminCache = check.code === 0 && String(check.stdout).trim().toLowerCase() === 'true';
+      return adminCache;
     },
 
     async relaunchElevated() {
@@ -529,22 +614,8 @@ function create({ logger } = {}) {
       return { ok: true, message: 'Sistem geri yükleme noktası oluşturuldu.' };
     },
 
-    async cleanTemp() {
-      const tmp = os.tmpdir();
-      let freedBytes = 0;
-      let removed = 0;
-      for (const entry of await fsx.listDir(tmp)) {
-        const full = path.join(tmp, entry.name);
-        const size = await dirSize(full);
-        try {
-          await fsp.rm(full, { recursive: true, force: true });
-          freedBytes += size;
-          removed++;
-        } catch {
-          /* in use by another program */
-        }
-      }
-      return { freedBytes, removed, path: tmp };
+    async cleanTemp(options = {}) {
+      return cleanTempIn(os.tmpdir(), options);
     },
 
     async flushDns() {
@@ -555,4 +626,17 @@ function create({ logger } = {}) {
   };
 }
 
-module.exports = { create, PLANS, USB_SUBGROUP, USB_SUSPEND_SETTING, parseCsvLine, run, ps };
+module.exports = {
+  create,
+  PLANS,
+  USB_SUBGROUP,
+  USB_SUSPEND_SETTING,
+  TEMP_MIN_AGE_MS,
+  TEMP_KEEP,
+  parseCsvLine,
+  parseRegQueryOutput,
+  parseUsbSuspendOutput,
+  cleanTempIn,
+  run,
+  ps,
+};

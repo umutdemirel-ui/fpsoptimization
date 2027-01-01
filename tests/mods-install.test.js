@@ -91,6 +91,34 @@ test('rejects a file whose hash does not match', async (t) => {
   assert.deepEqual(await fsp.readdir(dir), [], 'nothing is written on a hash mismatch');
 });
 
+test('rejects an oversized download before buffering the body', async (t) => {
+  const dir = await tmpdir(t);
+  let bodyRead = false;
+  const fetchImpl = makeFetch([
+    ['/version?', () => versionFor('sodium.jar')],
+    [
+      'https://cdn.modrinth.com',
+      () => ({
+        ok: true,
+        status: 200,
+        headers: { get: (name) => (String(name).toLowerCase() === 'content-length' ? String(200 * 1024 * 1024) : null) },
+        arrayBuffer: async () => {
+          bodyRead = true;
+          return new ArrayBuffer(0);
+        },
+      }),
+    ],
+  ]);
+  const results = await mods.installMods(
+    { modsDir: dir, gameVersion: '1.21.1', loader: 'fabric', slugs: ['sodium'] },
+    { fetchImpl, logger: null }
+  );
+  assert.equal(results[0].status, 'error');
+  assert.match(results[0].message, /boyutu/);
+  assert.equal(bodyRead, false, 'the body is never downloaded');
+  assert.deepEqual(await fsp.readdir(dir), []);
+});
+
 test('refuses plain http download URLs', async (t) => {
   const dir = await tmpdir(t);
   const fetchImpl = makeFetch([

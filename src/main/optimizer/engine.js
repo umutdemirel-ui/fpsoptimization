@@ -84,8 +84,12 @@ class TweakEngine {
     return mapLimit(TWEAKS, 4, (tweak) => this.status(tweak.id));
   }
 
-  async score() {
-    const statuses = await this.statusAll();
+  /**
+   * Score for an already computed status list. Callers that need both the list
+   * and the score must use this instead of `score()`, which sweeps every tweak
+   * again (one process spawn per registry value on Windows).
+   */
+  scoreFrom(statuses) {
     const recommended = statuses.filter((s) => s.recommended && s.kind !== 'action' && s.available);
     const applied = recommended.filter((s) => s.applied).length;
     return {
@@ -93,6 +97,10 @@ class TweakEngine {
       applied,
       percent: recommended.length ? Math.round((applied / recommended.length) * 100) : 0,
     };
+  }
+
+  async score() {
+    return this.scoreFrom(await this.statusAll());
   }
 
   async apply(id) {
@@ -229,7 +237,15 @@ class TweakEngine {
     if (active.guid === target) {
       return { alreadyApplied: true, message: 'zaten etkin.' };
     }
-    await this.journal.set(tweak.id, { previousPlan: active.guid, createdPlan });
+    // Keep the plan the user originally had. Applying the tweak twice must not
+    // replace that snapshot with an intermediate plan, otherwise reverting
+    // would no longer return the machine to its real original state.
+    const existing = await this.journal.get(tweak.id);
+    if (!existing) {
+      await this.journal.set(tweak.id, { previousPlan: active.guid, createdPlan });
+    } else if (createdPlan && !(existing.data && existing.data.createdPlan)) {
+      await this.journal.set(tweak.id, { ...(existing.data || {}), createdPlan });
+    }
     await this.platform.power.setActivePlan(target);
     return { message: `güç planı "${active.name || active.guid}" yerine yüksek performans planı etkinleştirildi.` };
   }
@@ -410,7 +426,8 @@ class TweakEngine {
     }
     if (tweak.action === 'cleanTemp') {
       const result = await this.platform.cleanTemp();
-      return { message: `${result.removed} öğe silindi, ${formatBytes(result.freedBytes)} boşaltıldı.` };
+      const kept = Number(result.skipped) > 0 ? `, ${result.skipped} öğe korundu` : '';
+      return { message: `${result.removed} öğe silindi, ${formatBytes(result.freedBytes)} boşaltıldı${kept}.` };
     }
     throw new AppError('Bilinmeyen işlem.');
   }

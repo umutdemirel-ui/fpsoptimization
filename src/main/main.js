@@ -147,6 +147,12 @@ function send(channel, payload) {
 }
 
 function createTray() {
+  // Rebuilding the menu must not leave the previous tray icon behind, otherwise
+  // every auto-mode toggle adds another icon to the notification area.
+  if (tray) {
+    tray.destroy();
+    tray = null;
+  }
   try {
     tray = new Tray(nativeImage.createFromPath(ICON).resize({ width: 16, height: 16 }));
   } catch {
@@ -173,7 +179,8 @@ function createTray() {
     {
       label: 'Çıkış',
       click: () => {
-        quitting = true;
+        // Do not flag the quit here: the 'before-quit' handler has to run so
+        // the active game session is rolled back instead of being left behind.
         app.quit();
       },
     },
@@ -213,6 +220,12 @@ const HANDLERS = {
   },
   'app:relaunchElevated': async () => {
     if (state.platform.kind === 'sim') return { ok: true, simulated: true };
+    // End the active session before handing over: the elevated instance starts
+    // immediately and must not inherit the temporary game-mode settings, and the
+    // old process has to exit quickly so it releases the single-instance lock.
+    if (state.session && state.session.getState().active) {
+      await state.session.stop('relaunch').catch(() => {});
+    }
     const ok = await state.platform.relaunchElevated();
     if (ok) {
       quitting = true;
@@ -235,7 +248,10 @@ const HANDLERS = {
   },
 
   'dashboard:data': async () => {
-    const [score, sysInfo, scoreList] = await Promise.all([state.engine.score(), state.platform.getSysInfo(), state.engine.statusAll()]);
+    // One status sweep, reused for both the list and the score: the UI polls
+    // this channel every few seconds and each status check shells out.
+    const [sysInfo, scoreList] = await Promise.all([state.platform.getSysInfo(), state.engine.statusAll()]);
+    const score = state.engine.scoreFrom(scoreList);
     const cfg = state.settings.get('auto');
     return {
       score,
@@ -353,7 +369,7 @@ const HANDLERS = {
 
   'logs:list': async () => state.logger.list(300),
   'logs:clear': async () => {
-    state.logger.clear();
+    await state.logger.clear();
     return true;
   },
 
@@ -418,20 +434,39 @@ function registerIpc() {
 
 function wireEvents() {
   state.detector.on('game-start', async (current) => {
-    send('detector:game-start', current);
-    if (state.settings.get('auto').enabled) {
-      await state.session.start(current.game, { pid: current.pid, name: current.name });
+    try {
+      send('detector:game-start', current);
+      if (state.settings.get('auto').enabled) {
+        await state.session.start(current.game, { pid: current.pid, name: current.name });
+        send('session:state', state.session.getState());
+      }
+    } catch (err) {
+      // A rejected start would otherwise surface only as an unhandled rejection.
+      if (state.logger) state.logger.error(`Otomatik mod başlatılamadı: ${err.message}`);
       send('session:state', state.session.getState());
     }
   });
   state.detector.on('game-stop', async () => {
-    send('detector:game-stop', state.detector.getCurrent());
-    if (state.session.getState().active) {
-      await state.session.stop('game-end');
-      send('session:state', state.session.getState());
+    try {
+      send('detector:game-stop', state.detector.getCurrent());
+      if (state.session.getState().active) {
+        await state.session.stop('game-end');
+        send('session:state', state.session.getState());
+      }
+    } catch (err) {
+      if (state.logger) state.logger.error(`Oturum kapatılamadı: ${err.message}`);
     }
   });
   state.logger.on('entry', (entry) => send('log:entry', entry));
+}
+
+async function shutdownCleanup(reason) {
+  try {
+    if (state.detector) state.detector.stop();
+    if (state.session && state.session.getState().active) await state.session.stop(reason);
+  } catch (err) {
+    if (state.logger) state.logger.warn(`Kapanış temizliği tamamlanamadı: ${err.message}`);
+  }
 }
 
 async function startup() {
@@ -495,22 +530,20 @@ if (!gotLock) {
     if (!state.settings || !state.settings.get('general').minimizeToTray) app.quit();
   });
 
-  let quittingCleanup = false;
+  // Every exit path (window close, tray menu, elevated relaunch, app.quit)
+  // funnels through here so the temporary game-session settings - power plan,
+  // muted notifications - are always restored before the process is gone.
+  let shutdownStarted = false;
   app.on('before-quit', (event) => {
-    if (quitting) return;
-    quitting = true;
     event.preventDefault();
-    if (quittingCleanup) return;
-    quittingCleanup = true;
-    (async () => {
-      try {
-        if (state.detector) state.detector.stop();
-        if (state.session && state.session.getState().active) await state.session.stop('app-quit');
-      } catch {
-        /* best effort */
-      }
-      app.exit(0);
-    })();
+    if (shutdownStarted) return;
+    shutdownStarted = true;
+    quitting = true;
+    const timeout = new Promise((resolve) => {
+      const timer = setTimeout(resolve, 8000);
+      if (timer.unref) timer.unref();
+    });
+    Promise.race([shutdownCleanup('app-quit'), timeout]).finally(() => app.exit(0));
   });
 }
 

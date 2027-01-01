@@ -55,6 +55,9 @@ class SessionManager extends EventEmitter {
       startedAt: this.active.startedAt,
       durationMs: Date.now() - this.active.startedAt,
       actions: this.active.actions,
+      // The renderer shows a warning count for these; without it every session
+      // claimed "sorun yok" even when several steps had failed.
+      problems: this.active.problems || [],
     };
   }
 
@@ -65,17 +68,25 @@ class SessionManager extends EventEmitter {
   async startNow(game, proc) {
     if (this.active) return this.getState();
     this.busy = true;
+    const snapshot = { game: game.id, pid: proc.pid, startedAt: Date.now(), powerPlan: null, notifications: null };
+    const actions = [];
+    const problems = [];
+
+    // The snapshot is persisted *before* each change is applied (write-ahead).
+    // If the app dies, the disk fills up or a write is blocked between the
+    // snapshot and the change, recovery still sees the exact previous values
+    // instead of leaving the machine on the temporary settings.
+    const persist = () => fsx.writeJsonAtomic(this.snapshotFile, snapshot);
+
     try {
       const cfg = this.settings.get('auto');
-      const snapshot = { game: game.id, pid: proc.pid, startedAt: Date.now(), powerPlan: null, notifications: null };
-      const actions = [];
-      const problems = [];
 
       if (cfg.powerPlan) {
         try {
           const previous = await this.platform.power.getActivePlan();
           if (previous.guid !== PLANS.high) {
             snapshot.powerPlan = previous;
+            await persist();
             await this.platform.power.setActivePlan(PLANS.high);
             actions.push('Güç planı: Yüksek performans');
           } else {
@@ -89,8 +100,9 @@ class SessionManager extends EventEmitter {
       if (cfg.notificationsOff) {
         try {
           const current = await this.platform.reg.read(NOTIFICATIONS.hive, NOTIFICATIONS.key, NOTIFICATIONS.name);
-          snapshot.notifications = current;
           if (!current.exists || String(current.value) !== '0x0') {
+            snapshot.notifications = current;
+            await persist();
             await this.platform.reg.write(NOTIFICATIONS.hive, NOTIFICATIONS.key, NOTIFICATIONS.name, NOTIFICATIONS.type, 0);
             actions.push('Bildirimler sessize alındı');
           }
@@ -117,7 +129,15 @@ class SessionManager extends EventEmitter {
         }
       }
 
-      await fsx.writeJsonAtomic(this.snapshotFile, snapshot);
+      // Nothing was changed, or everything was already persisted per change.
+      // This final write records a session with no actions so recovery is a
+      // no-op; failing it must not fail the session itself.
+      try {
+        await persist();
+      } catch (err) {
+        problems.push(`Oturum kaydı yazılamadı: ${err.message}`);
+      }
+
       this.active = {
         game: { id: game.id, name: game.name, kind: game.kind },
         pid: proc.pid,
@@ -134,6 +154,17 @@ class SessionManager extends EventEmitter {
       }
       this.emit('state', this.getState());
       return this.getState();
+    } catch (err) {
+      // An unexpected failure (a crash outside the per-step handlers) must not
+      // leave the machine half-optimised with no way back.
+      this.active = null;
+      const rollbackProblems = await this.restoreSnapshot(snapshot).catch(() => []);
+      await fsp.unlink(this.snapshotFile).catch(() => {});
+      if (this.logger) {
+        this.logger.error(`${game.name} oturumu başlatılamadı, uygulanan ayarlar geri alındı: ${err.message}`);
+        for (const problem of rollbackProblems) this.logger.warn(problem);
+      }
+      throw err;
     } finally {
       this.busy = false;
     }
