@@ -79,7 +79,7 @@ Geri alınabilir 16 ayar: Oyun Modu, Game DVR kapatma, multimedya zamanlayıcı 
 - Öncesinde yedek alınır, oyun açıkken düzenleme reddedilir.
 
 ### Diğer
-- Sistem bilgisi (CPU/GPU/RAM/disk/ekran/güç planı), Java tespiti, geri yükleme noktası, temp temizliği, DNS flush.
+- Sistem bilgisi (CPU/GPU/RAM/disk/ekran/güç planı), Java tespiti, geri yükleme noktası, temp temizliği (yalnızca 24 saatten eski dosyalar), DNS flush.
 - Türkçe arayüz, koyu tema, işlem günlüğü, sistem tepsisi, yönetici olarak yeniden başlatma.
 
 ## Kurulum ve çalıştırma
@@ -88,7 +88,7 @@ Geri alınabilir 16 ayar: Oyun Modu, Game DVR kapatma, multimedya zamanlayıcı 
 npm install
 npm start                # Windows'ta gerçek mod
 npm run dev:sim          # simülasyon modu (FPSOPT_DEMO=1)
-npm test                 # 115 birim/entegrasyon/arayüz testi
+npm test                 # 141 birim/entegrasyon/arayüz testi
 npm run build:win        # NSIS kurulum dosyası (dist/)
 ```
 
@@ -128,7 +128,7 @@ src/main/
 src/preload/preload.js    contextBridge (beyaz liste kanallar)
 src/renderer/             index.html + css + js (bağımlılıksız)
 scripts/preview-server.js Tarayıcı önizleme sunucusu (simülasyon verisiyle)
-tests/                    node --test (115 test): birim, entegrasyon, IPC sözleşmesi,
+tests/                    node --test (141 test): birim, entegrasyon, IPC sözleşmesi,
                           launcher formatları, ana süreç ve jsdom arayüz testleri
 ```
 

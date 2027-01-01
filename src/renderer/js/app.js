@@ -212,6 +212,9 @@
       await nav('panel');
     }
     liveTimer = setInterval(() => {
+      // Nothing to refresh while the window is hidden or minimised; the poll
+      // triggers a full status sweep in the main process.
+      if (document.hidden) return;
       if (current === 'panel' || current === 'otomatik') refreshLive();
     }, 5000);
     if (liveTimer.unref) liveTimer.unref();

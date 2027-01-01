@@ -1,5 +1,6 @@
 'use strict';
 
+const path = require('path');
 const fsx = require('../../util/fsx');
 const ini = require('../../util/ini');
 const { AppError } = require('../../util/errors');
@@ -432,7 +433,7 @@ class MinecraftService {
     const selected = (Array.isArray(slugs) ? slugs : []).filter((s) => typeof s === 'string' && mods.getMod(s));
     if (!selected.length) throw new AppError('Kurulacak mod seçilmedi.');
 
-    const modsDir = inst.modsDir || `${inst.gameDir}\\mods`;
+    const modsDir = inst.modsDir || path.join(inst.gameDir, 'mods');
     const files = inst.modsDir ? (await fsx.listDir(inst.modsDir)).filter((e) => e.isFile()).map((e) => e.name) : [];
     const results = await mods.installMods(
       { modsDir, gameVersion: inst.gameVersion, loader: inst.loader, slugs: selected, existingFiles: files },

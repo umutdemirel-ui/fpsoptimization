@@ -170,7 +170,7 @@ async function main() {
 
     'logs:list': async () => logger.list(300),
     'logs:clear': async () => {
-      logger.clear();
+      await logger.clear();
       return true;
     },
     'system:restorePoint': async () => platform.createRestorePoint(),
